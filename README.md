@@ -30,3 +30,10 @@ gradle ktlintCheck detekt lintDebug testDebugUnitTest assembleDebug
 ```
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) and [docs/DEPENDENCY_UPGRADES.md](./docs/DEPENDENCY_UPGRADES.md).
+
+## License, Trademarks & Third-Party Notices
+
+- **Code License:** [Apache License 2.0](LICENSE) applies to RHYVIA's original source code in this repository. See [NOTICE](NOTICE).
+- **Trademarks:** RHYVIA's name, logos, and app icons are **not** granted under Apache-2.0. See [TRADEMARKS.md](TRADEMARKS.md).
+- **Third-Party Notices:** Third-party libraries (including MapLibre Native Android OpenGL ES BSD-2-Clause and Supabase Kotlin MIT) retain their own licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). An in-app Open Source Licenses screen is tracked as a mandatory Milestone M7 store-release gate.
+- **Contributing:** DCO sign-off (`git commit -s`) is required. See [CONTRIBUTING.md](CONTRIBUTING.md) and [DCO.md](DCO.md).

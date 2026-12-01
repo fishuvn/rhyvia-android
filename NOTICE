@@ -1,0 +1,16 @@
+RHYVIA Android (rhyvia-android)
+Copyright (c) 2026 Pham Minh Duc (GitHub: fishuvn)
+
+This product includes software developed for the RHYVIA project (https://rhyvia.app).
+RHYVIA's original source code in this repository is licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+Trademark & Brand Exclusion:
+- Pursuant to Section 6 of the Apache License, Version 2.0, this license does NOT grant
+  permission to use the trade names, trademarks, service marks, logos, app icons, or
+  product names of RHYVIA. See TRADEMARKS.md.
+
+Third-Party Components:
+- Third-party libraries, native binaries (including MapLibre Native Android OpenGL ES),
+  fonts, and map tile datasets retain their own licenses and copyrights. See
+  THIRD_PARTY_NOTICES.md.
