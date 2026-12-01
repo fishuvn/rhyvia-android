@@ -74,8 +74,12 @@ class VenueContributionsController(
 
     fun syncSession(session: StoredAuthSession?) {
         val nextUid = session?.takeIf { !it.isExpired(clockEpochSec()) }?.userId
-        if (nextUid != _state.value.activeUserId) {
-            _state.value = VenueContributionsUiState(activeUserId = nextUid)
+        val prevUid = _state.value.activeUserId
+        when {
+            prevUid != null && nextUid != prevUid ->
+                _state.value = VenueContributionsUiState(activeUserId = nextUid)
+            prevUid == null && nextUid != null ->
+                _state.update { it.copy(activeUserId = nextUid) }
         }
     }
 
