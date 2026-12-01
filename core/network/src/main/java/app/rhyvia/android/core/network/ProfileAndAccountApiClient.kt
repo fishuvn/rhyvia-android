@@ -76,7 +76,7 @@ class ProfileAndAccountApiClient(
                     ApiOutcome.Failure(AppError(CanonicalErrorCode.NOT_FOUND, "Profile not found.", false))
                 }
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "profile"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "profile"))
             }
         }
     }
@@ -128,7 +128,7 @@ class ProfileAndAccountApiClient(
                     )
                 }
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "update profile"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "update profile"))
             }
         }
     }
@@ -202,7 +202,7 @@ class ProfileAndAccountApiClient(
                     message = message ?: "Explicit DELETE confirmation is required.",
                     retryable = false,
                 )
-            else -> SupabaseErrorMapper.fromResponse(httpStatus, rawBody, "account deletion")
+            else -> SupabaseErrorMapper.mapError(httpStatus, rawBody, "account deletion")
         }
     }
 
@@ -216,7 +216,7 @@ class ProfileAndAccountApiClient(
 
     private fun unconfigured(): ApiOutcome.Failure =
         ApiOutcome.Failure(
-            AppError(CanonicalErrorCode.UNCONFIGURED, "Supabase backend is not configured.", false),
+            AppError(CanonicalErrorCode.UNAVAILABLE, "Supabase backend is not configured.", false),
         )
 
     private suspend fun <T> runSafe(

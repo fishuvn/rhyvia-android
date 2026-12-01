@@ -91,7 +91,7 @@ class ForumApiClient(
                 val parsed = json.decodeFromString<List<ForumCategory>>(text)
                 ApiOutcome.Success(parsed.ifEmpty { CanonicalForumCategories.defaultCategories })
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "forum categories"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "forum categories"))
             }
         }
     }
@@ -124,7 +124,7 @@ class ForumApiClient(
                 val rows = json.decodeFromString<List<ForumThreadRowDto>>(text)
                 ApiOutcome.Success(rows.map { it.toDomain() })
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "forum threads"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "forum threads"))
             }
         }
     }
@@ -158,7 +158,7 @@ class ForumApiClient(
                     )
                 }
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "forum thread"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "forum thread"))
             }
         }
     }
@@ -186,7 +186,7 @@ class ForumApiClient(
                 val rows = json.decodeFromString<List<ForumPostRowDto>>(text)
                 ApiOutcome.Success(rows.map { it.toDomain() })
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "forum replies"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "forum replies"))
             }
         }
     }
@@ -228,7 +228,7 @@ class ForumApiClient(
                     )
                 }
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "create thread"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "create thread"))
             }
         }
     }
@@ -268,7 +268,7 @@ class ForumApiClient(
                     )
                 }
             } else {
-                ApiOutcome.Failure(SupabaseErrorMapper.fromResponse(response.status.value, text, "create reply"))
+                ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "create reply"))
             }
         }
     }
@@ -310,7 +310,7 @@ class ForumApiClient(
 
     private fun unconfigured(): ApiOutcome.Failure =
         ApiOutcome.Failure(
-            AppError(CanonicalErrorCode.UNCONFIGURED, "Supabase backend is not configured.", false),
+            AppError(CanonicalErrorCode.UNAVAILABLE, "Supabase backend is not configured.", false),
         )
 
     private fun invalidId(message: String): ApiOutcome.Failure =

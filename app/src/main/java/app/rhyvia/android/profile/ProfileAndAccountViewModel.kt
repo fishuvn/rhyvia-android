@@ -31,7 +31,7 @@ class ProfileAndAccountViewModel
                 accountRemote = accountRemote,
                 cache = cache,
                 onPerformLocalSignOut = { session ->
-                    pushLifecycleManager.onSignOut(session)
+                    pushLifecycleManager.cleanupBeforeSignOut(session)
                     authCoordinator.signOutLocally()
                 },
             )
