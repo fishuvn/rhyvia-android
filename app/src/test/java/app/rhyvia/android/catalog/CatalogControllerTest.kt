@@ -150,7 +150,7 @@ class CatalogControllerTest {
                 )
             val cache = FakeCatalogCache()
             val repo = DefaultCatalogRepository(remote, cache, env)
-            val controller = CatalogController(repo, backgroundScope)
+            val controller = CatalogController(repo, this)
 
             controller.loadGames()
             advanceUntilIdle()
@@ -196,7 +196,7 @@ class CatalogControllerTest {
                 )
             val cache = FakeCatalogCache()
             val repo = DefaultCatalogRepository(remote, cache, env)
-            val controller = CatalogController(repo, backgroundScope)
+            val controller = CatalogController(repo, this)
 
             // Empty cache -> Error state
             controller.loadGames(forceRefresh = true)
