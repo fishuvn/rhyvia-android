@@ -125,9 +125,43 @@ data class CachedAccountProfileEntity(
     @PrimaryKey val userId: String,
     val username: String,
     val displayName: String?,
+    val bio: String? = null,
+    val homeCountry: String? = null,
     val role: String,
     val isBanned: Boolean,
     val cachedAtEpochMs: Long,
+)
+
+@Entity(
+    tableName = "cached_forum_threads",
+    indices = [Index(value = ["categoryId"]), Index(value = ["lastAccessedAtEpochMs"])],
+)
+data class CachedForumThreadEntity(
+    @PrimaryKey val id: String,
+    val categoryId: String,
+    val title: String,
+    val payloadJson: String,
+    val lastAccessedAtEpochMs: Long,
+    val fetchedAtEpochMs: Long,
+)
+
+@Entity(
+    tableName = "cached_forum_posts",
+    foreignKeys = [
+        ForeignKey(
+            entity = CachedForumThreadEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["threadId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["threadId", "createdAt"])],
+)
+data class CachedForumPostEntity(
+    @PrimaryKey val id: String,
+    val threadId: String,
+    val createdAt: String,
+    val payloadJson: String,
 )
 
 @Dao
@@ -252,16 +286,48 @@ interface CacheDao {
 
     @Query("DELETE FROM cached_account_profile")
     suspend fun clearAccountScopedProfile()
+
+    @Query("SELECT * FROM cached_forum_threads ORDER BY lastAccessedAtEpochMs DESC, id ASC LIMIT :limit")
+    suspend fun getRecentForumThreads(limit: Int = CacheBounds.MAX_CACHED_FORUM_THREADS): List<CachedForumThreadEntity>
+
+    @Query("SELECT * FROM cached_forum_threads WHERE id = :threadId LIMIT 1")
+    suspend fun getForumThreadById(threadId: String): CachedForumThreadEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertForumThreads(threads: List<CachedForumThreadEntity>)
+
+    @Query("SELECT * FROM cached_forum_posts WHERE threadId = :threadId ORDER BY createdAt ASC")
+    suspend fun getForumPosts(threadId: String): List<CachedForumPostEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertForumPosts(posts: List<CachedForumPostEntity>)
+
+    @Query(
+        """
+        DELETE FROM cached_forum_threads
+        WHERE id NOT IN (
+            SELECT id FROM cached_forum_threads
+            ORDER BY lastAccessedAtEpochMs DESC, id ASC
+            LIMIT :maxEntries
+        )
+        """,
+    )
+    suspend fun pruneForumThreadsToCap(maxEntries: Int = CacheBounds.MAX_CACHED_FORUM_THREADS)
+
+    @Query("SELECT COUNT(*) FROM cached_forum_threads")
+    suspend fun countForumThreads(): Int
 }
 
 object CacheBounds {
     const val MAX_CACHED_SONGS = 500
     const val MAX_CACHED_VENUES = 50
     const val MAX_CACHED_VIEWPORT_VENUES = 500
+    const val MAX_CACHED_FORUM_THREADS = 50
     const val GAMES_TTL_MS = 24L * 60L * 60L * 1000L
     const val SONGS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
     const val VIEWPORT_VENUES_TTL_MS = 5L * 60L * 1000L
     const val VENUE_DETAIL_TTL_MS = 15L * 60L * 1000L
+    const val FORUM_TTL_MS = 10L * 60L * 1000L
 
     fun isStale(
         cachedAtEpochMs: Long,
@@ -399,6 +465,53 @@ object RhyviaDatabaseMigrations {
                 )
             }
         }
+
+    /**
+     * Upgrades M3 v3 cache to M5 v4 adding bounded forum thread/post cache tables and
+     * nullable bio/homeCountry columns on `cached_account_profile`.
+     */
+    val MIGRATION_3_4: Migration =
+        object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_account_profile ADD COLUMN bio TEXT")
+                db.execSQL("ALTER TABLE cached_account_profile ADD COLUMN homeCountry TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cached_forum_threads (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        lastAccessedAtEpochMs INTEGER NOT NULL,
+                        fetchedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_forum_threads_categoryId " +
+                        "ON cached_forum_threads(categoryId)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_forum_threads_lastAccessedAtEpochMs " +
+                        "ON cached_forum_threads(lastAccessedAtEpochMs)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cached_forum_posts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        threadId TEXT NOT NULL,
+                        createdAt TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        FOREIGN KEY(threadId) REFERENCES cached_forum_threads(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_forum_posts_threadId_createdAt " +
+                        "ON cached_forum_posts(threadId, createdAt)",
+                )
+            }
+        }
 }
 
 @Database(
@@ -409,8 +522,10 @@ object RhyviaDatabaseMigrations {
         CachedRecentVenueEntity::class,
         CachedViewportVenueEntity::class,
         CachedAccountProfileEntity::class,
+        CachedForumThreadEntity::class,
+        CachedForumPostEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class RhyviaDatabase : RoomDatabase() {

@@ -1,22 +1,17 @@
 package app.rhyvia.android.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rhyvia.android.catalog.CatalogViewModel
@@ -28,15 +23,18 @@ import app.rhyvia.android.contributions.ProblemReportDialog
 import app.rhyvia.android.contributions.VenueChangeRequestDialog
 import app.rhyvia.android.contributions.VenueContributionsViewModel
 import app.rhyvia.android.core.auth.AuthCallbackResult
-import app.rhyvia.android.core.designsystem.components.StatusPill
-import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.model.VenueChangeRequestType
+import app.rhyvia.android.forum.ForumCallbacks
+import app.rhyvia.android.forum.ForumScreen
+import app.rhyvia.android.forum.ForumViewModel
 import app.rhyvia.android.notifications.NotificationsViewModel
 import app.rhyvia.android.notifications.ProfileHubCallbacks
 import app.rhyvia.android.notifications.ProfileHubState
 import app.rhyvia.android.notifications.ProfileNotificationsAndContributionsScreen
+import app.rhyvia.android.profile.ProfileAccountCallbacks
+import app.rhyvia.android.profile.ProfileAndAccountViewModel
 import app.rhyvia.android.venue.VenueDiscoveryCallbacks
 import app.rhyvia.android.venue.VenueDiscoveryScreen
 import app.rhyvia.android.venue.VenueDiscoveryViewModel
@@ -45,17 +43,41 @@ import app.rhyvia.android.venue.VenueDiscoveryViewModel
  * Material 3 Adaptive navigation shell:
  * - Compact phone -> bottom NavigationBar
  * - Medium / Expanded tablet -> NavigationRail / NavigationDrawer
- * - M2 wires Games Directory & Song DB; M3 wires Cabinet-Aware Map Discovery; M5-M6 remain clean placeholders.
+ * - Wires Map (M3), Games & Songs (M2), Community Forum (M5), and Profile/Inbox/Account (M4-M5).
  */
+@Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun RhyviaAdaptiveShell(
     environmentName: String,
     webOrigin: String,
     lastAuthCallback: AuthCallbackResult,
     modifier: Modifier = Modifier,
+    incomingDeepLink: RhyviaDeepLink? = null,
+    onDeepLinkConsumed: () -> Unit = {},
     catalogViewModel: CatalogViewModel = hiltViewModel(),
+    forumViewModel: ForumViewModel = hiltViewModel(),
 ) {
     var selected by rememberSaveable { mutableStateOf(TopLevelDestination.MAP) }
+
+    val handleDeepLink: (RhyviaDeepLink) -> Unit = { link ->
+        when (link) {
+            RhyviaDeepLink.Map -> selected = TopLevelDestination.MAP
+            is RhyviaDeepLink.VenueDetail -> selected = TopLevelDestination.MAP
+            RhyviaDeepLink.Songs -> selected = TopLevelDestination.SONGS
+            is RhyviaDeepLink.ForumThread -> {
+                selected = TopLevelDestination.COMMUNITY
+                forumViewModel.openThread(link.threadId, link.postId)
+            }
+            is RhyviaDeepLink.Profile -> selected = TopLevelDestination.PROFILE
+        }
+    }
+
+    LaunchedEffect(incomingDeepLink) {
+        if (incomingDeepLink != null) {
+            handleDeepLink(incomingDeepLink)
+            onDeepLinkConsumed()
+        }
+    }
 
     NavigationSuiteScaffold(
         modifier = modifier,
@@ -74,10 +96,9 @@ fun RhyviaAdaptiveShell(
             RhyviaDestinationContent(
                 selected = selected,
                 catalogViewModel = catalogViewModel,
-                environmentName = environmentName,
-                webOrigin = webOrigin,
-                lastAuthCallback = lastAuthCallback,
+                forumViewModel = forumViewModel,
                 onNavigateToSongs = { selected = TopLevelDestination.SONGS },
+                onOpenDeepLink = handleDeepLink,
                 modifier = Modifier.padding(innerPadding),
             )
         }
@@ -89,10 +110,9 @@ fun RhyviaAdaptiveShell(
 private fun RhyviaDestinationContent(
     selected: TopLevelDestination,
     catalogViewModel: CatalogViewModel,
-    environmentName: String,
-    webOrigin: String,
-    lastAuthCallback: AuthCallbackResult,
+    forumViewModel: ForumViewModel,
     onNavigateToSongs: () -> Unit,
+    onOpenDeepLink: (RhyviaDeepLink) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
@@ -124,22 +144,46 @@ private fun RhyviaDestinationContent(
                 callbacks = rememberSongsCallbacks(catalogViewModel),
                 modifier = modifier,
             )
-        TopLevelDestination.PROFILE ->
-            ProfileHubRoute(
-                onOpenDeepLink = { link ->
-                    if (link is RhyviaDeepLink.Songs) onNavigateToSongs()
-                },
+        TopLevelDestination.COMMUNITY ->
+            ForumRoute(
+                forumViewModel = forumViewModel,
                 modifier = modifier,
             )
-        else ->
-            MilestonePlaceholderScreen(
-                destination = selected,
-                environmentName = environmentName,
-                webOrigin = webOrigin,
-                lastAuthCallback = lastAuthCallback,
+        TopLevelDestination.PROFILE ->
+            ProfileHubRoute(
+                onOpenDeepLink = onOpenDeepLink,
                 modifier = modifier,
             )
     }
+}
+
+@Composable
+private fun ForumRoute(
+    forumViewModel: ForumViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val forumState by forumViewModel.uiState.collectAsStateWithLifecycle()
+    ForumScreen(
+        state = forumState,
+        callbacks =
+            ForumCallbacks(
+                onRefresh = forumViewModel::refreshThreads,
+                onSelectCategory = forumViewModel::selectCategory,
+                onSearchQueryChange = forumViewModel::updateSearchQuery,
+                onSelectSort = forumViewModel::selectSort,
+                onLoadMoreThreads = forumViewModel::loadMoreThreads,
+                onOpenThread = { id -> forumViewModel.openThread(id) },
+                onCloseThread = forumViewModel::closeThreadDetail,
+                onLoadMorePosts = forumViewModel::loadMorePosts,
+                onClearHighlight = forumViewModel::clearTargetPostHighlight,
+                onStartThreadDraft = forumViewModel::startThreadDraft,
+                onUpdateThreadDraft = forumViewModel::updateThreadDraft,
+                onSubmitThread = forumViewModel::submitThread,
+                onUpdateReplyDraft = forumViewModel::updateReplyDraft,
+                onSubmitReply = forumViewModel::submitReply,
+            ),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -148,16 +192,19 @@ private fun ProfileHubRoute(
     modifier: Modifier = Modifier,
     notificationsViewModel: NotificationsViewModel = hiltViewModel(),
     contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
+    profileViewModel: ProfileAndAccountViewModel = hiltViewModel(),
 ) {
     val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
     val pushState by notificationsViewModel.pushState.collectAsStateWithLifecycle()
     val contributionsState by contributionsViewModel.uiState.collectAsStateWithLifecycle()
+    val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
     ProfileNotificationsAndContributionsScreen(
         state =
             ProfileHubState(
                 notifications = notificationsState,
                 push = pushState,
                 contributions = contributionsState,
+                profile = profileState,
             ),
         callbacks =
             ProfileHubCallbacks(
@@ -169,6 +216,14 @@ private fun ProfileHubRoute(
                 onUpdatePreferences = notificationsViewModel::updatePreferences,
                 onPermissionResult = notificationsViewModel::onNotificationPermissionResult,
                 onRefreshContributions = contributionsViewModel::loadHistory,
+                profileCallbacks =
+                    ProfileAccountCallbacks(
+                        onRefreshProfile = profileViewModel::refreshProfile,
+                        onUpdateDraft = profileViewModel::updateDraft,
+                        onSaveProfile = profileViewModel::saveProfile,
+                        onSignOut = profileViewModel::signOut,
+                        onDeleteAccount = profileViewModel::deleteAccount,
+                    ),
             ),
         modifier = modifier,
     )
@@ -267,48 +322,3 @@ private fun rememberSongsCallbacks(viewModel: CatalogViewModel): SongsBrowserCal
         onClearSelectedSong = viewModel.controller::clearSelectedSong,
         onSelectChart = viewModel.controller::selectChart,
     )
-
-@Composable
-private fun MilestonePlaceholderScreen(
-    destination: TopLevelDestination,
-    environmentName: String,
-    webOrigin: String,
-    lastAuthCallback: AuthCallbackResult,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.fillMaxSize().padding(20.dp),
-    ) {
-        Text(
-            text = "RHYVIA · ${destination.label}",
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        StatusPill(
-            label = "M1 Foundation · ${destination.milestoneTarget} Feature Target",
-            tone = StatusTone.HEALTHY,
-        )
-        Card {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(16.dp),
-            ) {
-                Text(
-                    text = "Environment: $environmentName ($webOrigin)",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Text(
-                    text = "Auth callback state: ${lastAuthCallback::class.simpleName}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text =
-                        "Full ${destination.label} flows are intentionally scheduled for " +
-                            "${destination.milestoneTarget}.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}

@@ -1,6 +1,12 @@
 package app.rhyvia.android
 
 import android.app.Application
+import app.rhyvia.android.core.auth.AuthSessionCoordinator
+import app.rhyvia.android.core.auth.AuthTokenRefresher
+import app.rhyvia.android.core.auth.LocalCacheWiper
+import app.rhyvia.android.core.auth.SessionStorage
+import app.rhyvia.android.core.auth.StoredAuthSession
+import app.rhyvia.android.core.database.CacheDao
 import app.rhyvia.android.core.network.RhyviaEnvironment
 import app.rhyvia.android.notifications.RhyviaNotificationChannels
 import dagger.Module
@@ -37,4 +43,24 @@ object AppConfigModule {
     @Singleton
     @Named("appVersionName")
     fun provideAppVersionName(): String = BuildConfig.VERSION_NAME
+
+    @Provides
+    @Singleton
+    fun provideAuthSessionCoordinator(
+        sessionStorage: SessionStorage,
+        cacheDao: CacheDao,
+    ): AuthSessionCoordinator =
+        AuthSessionCoordinator(
+            storage = sessionStorage,
+            refresher =
+                object : AuthTokenRefresher {
+                    override suspend fun refresh(refreshToken: String): StoredAuthSession? = null
+                },
+            cacheWiper =
+                object : LocalCacheWiper {
+                    override suspend fun wipeAccountScopedCaches() {
+                        cacheDao.clearAccountScopedProfile()
+                    }
+                },
+        )
 }

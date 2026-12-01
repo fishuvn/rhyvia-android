@@ -94,4 +94,34 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideNotificationRemoteDataSource(client: NotificationApiClient): NotificationRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideForumApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): ForumApiClient = ForumApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideForumRemoteDataSource(client: ForumApiClient): ForumRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideProfileAndAccountApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): ProfileAndAccountApiClient = ProfileAndAccountApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideProfileRemoteDataSource(client: ProfileAndAccountApiClient): ProfileRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideAccountLifecycleSource(client: ProfileAndAccountApiClient): AccountLifecycleRemoteDataSource = client
 }

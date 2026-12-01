@@ -25,6 +25,7 @@ object DatabaseModule {
             ).addMigrations(
                 RhyviaDatabaseMigrations.MIGRATION_1_2,
                 RhyviaDatabaseMigrations.MIGRATION_2_3,
+                RhyviaDatabaseMigrations.MIGRATION_3_4,
             )
             // Disposable read-through cache (ADR-0004): safe destructive fallback only for unmigrated schemas
             .fallbackToDestructiveMigration(dropAllTables = true)
@@ -40,4 +41,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideVenueCacheStore(db: RhyviaDatabase): VenueCacheStore = RoomVenueCacheStore(db)
+
+    @Provides
+    @Singleton
+    fun provideForumCacheStore(db: RhyviaDatabase): ForumCacheStore = RoomForumCacheStore(db)
 }

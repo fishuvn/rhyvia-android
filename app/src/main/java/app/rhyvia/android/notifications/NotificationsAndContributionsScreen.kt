@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,11 +45,15 @@ import app.rhyvia.android.core.model.ProblemReportRecord
 import app.rhyvia.android.core.model.PushPermissionStatus
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestRecord
+import app.rhyvia.android.profile.ProfileAccountCallbacks
+import app.rhyvia.android.profile.ProfileAndAccountUiState
+import app.rhyvia.android.profile.ProfileManagementSection
 
 enum class ProfileHubTab(
     val label: String,
 ) {
     INBOX("Inbox"),
+    ACCOUNT("Profile"),
     PREFERENCES("Preferences"),
     CONTRIBUTIONS("Contributions"),
 }
@@ -61,12 +67,14 @@ data class ProfileHubCallbacks(
     val onUpdatePreferences: ((NotificationPreferences) -> NotificationPreferences) -> Unit,
     val onPermissionResult: (Boolean) -> Unit,
     val onRefreshContributions: () -> Unit,
+    val profileCallbacks: ProfileAccountCallbacks? = null,
 )
 
 data class ProfileHubState(
     val notifications: NotificationsUiState,
     val push: PushLifecycleUiState,
     val contributions: VenueContributionsUiState,
+    val profile: ProfileAndAccountUiState = ProfileAndAccountUiState(),
 )
 
 @Composable
@@ -105,6 +113,10 @@ fun ProfileNotificationsAndContributionsScreen(
                     state = state.notifications,
                     callbacks = callbacks,
                 )
+            ProfileHubTab.ACCOUNT ->
+                callbacks.profileCallbacks?.let { pCallbacks ->
+                    ProfileManagementSection(state = state.profile, callbacks = pCallbacks)
+                }
             ProfileHubTab.PREFERENCES ->
                 NotificationPreferencesSection(
                     state = state.notifications,
@@ -133,7 +145,10 @@ private fun ProfileTabSelector(
     unreadCount: Int,
     onSelect: (ProfileHubTab) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
         ProfileHubTab.entries.forEach { tab ->
             val label =
                 if (tab == ProfileHubTab.INBOX && unreadCount > 0) {
