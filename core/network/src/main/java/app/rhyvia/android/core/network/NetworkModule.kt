@@ -123,7 +123,5 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAccountLifecycleRemoteDataSource(
-        client: ProfileAndAccountApiClient,
-    ): AccountLifecycleRemoteDataSource = client
+    fun provideAccountLifecycleSource(client: ProfileAndAccountApiClient): AccountLifecycleRemoteDataSource = client
 }

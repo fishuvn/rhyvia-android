@@ -30,15 +30,6 @@ import androidx.compose.ui.unit.dp
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.AccountDeletionContract
-import app.rhyvia.android.core.model.ProfileEditDraft
-
-data class ProfileAccountCallbacks(
-    val onRefreshProfile: () -> Unit,
-    val onUpdateDraft: ((ProfileEditDraft) -> ProfileEditDraft) -> Unit,
-    val onSaveProfile: () -> Unit,
-    val onSignOut: () -> Unit,
-    val onDeleteAccount: (String) -> Unit,
-)
 
 @Composable
 fun ProfileManagementSection(

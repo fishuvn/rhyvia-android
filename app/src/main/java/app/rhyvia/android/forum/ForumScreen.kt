@@ -41,26 +41,8 @@ import app.rhyvia.android.core.model.ForumCategory
 import app.rhyvia.android.core.model.ForumPostItem
 import app.rhyvia.android.core.model.ForumReplyDraft
 import app.rhyvia.android.core.model.ForumSortOption
-import app.rhyvia.android.core.model.ForumThreadDraft
 import app.rhyvia.android.core.model.ForumThreadSummary
 import kotlinx.coroutines.delay
-
-data class ForumCallbacks(
-    val onRefresh: () -> Unit,
-    val onSelectCategory: (String?) -> Unit,
-    val onSearchQueryChange: (String) -> Unit,
-    val onSelectSort: (ForumSortOption) -> Unit,
-    val onLoadMoreThreads: () -> Unit,
-    val onOpenThread: (String) -> Unit,
-    val onCloseThread: () -> Unit,
-    val onLoadMorePosts: () -> Unit,
-    val onClearHighlight: () -> Unit,
-    val onStartThreadDraft: (String) -> Unit,
-    val onUpdateThreadDraft: ((ForumThreadDraft) -> ForumThreadDraft) -> Unit,
-    val onSubmitThread: () -> Unit,
-    val onUpdateReplyDraft: ((ForumReplyDraft) -> ForumReplyDraft) -> Unit,
-    val onSubmitReply: () -> Unit,
-)
 
 @Composable
 fun ForumScreen(
@@ -96,8 +78,7 @@ fun ForumScreen(
             categories = state.categories,
             draft = state.threadDraft,
             writeState = state.threadWriteState,
-            onUpdateDraft = callbacks.onUpdateThreadDraft,
-            onSubmit = callbacks.onSubmitThread,
+            callbacks = callbacks,
             onDismiss = { showNewThreadDialog = false },
         )
     }

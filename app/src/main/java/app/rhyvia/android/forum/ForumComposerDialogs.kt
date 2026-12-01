@@ -26,8 +26,7 @@ fun NewThreadDialog(
     categories: List<ForumCategory>,
     draft: ForumThreadDraft,
     writeState: ForumWriteState<ForumThreadSummary>,
-    onUpdateDraft: ((ForumThreadDraft) -> ForumThreadDraft) -> Unit,
-    onSubmit: () -> Unit,
+    callbacks: ForumCallbacks,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -42,21 +41,21 @@ fun NewThreadDialog(
                     categories.forEach { cat ->
                         FilterChip(
                             selected = draft.categoryId == cat.id,
-                            onClick = { onUpdateDraft { it.copy(categoryId = cat.id) } },
+                            onClick = { callbacks.onUpdateThreadDraft { it.copy(categoryId = cat.id) } },
                             label = { Text(cat.name) },
                         )
                     }
                 }
                 OutlinedTextField(
                     value = draft.title,
-                    onValueChange = { title -> onUpdateDraft { it.copy(title = title) } },
+                    onValueChange = { title -> callbacks.onUpdateThreadDraft { it.copy(title = title) } },
                     label = { Text("Title (3-180 chars)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = draft.body,
-                    onValueChange = { body -> onUpdateDraft { it.copy(body = body) } },
+                    onValueChange = { body -> callbacks.onUpdateThreadDraft { it.copy(body = body) } },
                     label = { Text("Body (5-10,000 chars)") },
                     minLines = 4,
                     maxLines = 6,
@@ -73,7 +72,7 @@ fun NewThreadDialog(
         },
         confirmButton = {
             Button(
-                onClick = onSubmit,
+                onClick = callbacks.onSubmitThread,
                 enabled = writeState !is ForumWriteState.Submitting,
             ) {
                 Text(if (writeState is ForumWriteState.Submitting) "Publishing..." else "Publish")

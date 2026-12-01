@@ -55,6 +55,14 @@ data class ProfileAndAccountUiState(
     val accountActionState: AccountActionState = AccountActionState.Idle,
 )
 
+data class ProfileAccountCallbacks(
+    val onRefreshProfile: () -> Unit,
+    val onUpdateDraft: ((ProfileEditDraft) -> ProfileEditDraft) -> Unit,
+    val onSaveProfile: () -> Unit,
+    val onSignOut: () -> Unit,
+    val onDeleteAccount: (String) -> Unit,
+)
+
 class ProfileAndAccountController(
     private val profileRemote: ProfileRemoteDataSource,
     private val accountRemote: AccountLifecycleRemoteDataSource,

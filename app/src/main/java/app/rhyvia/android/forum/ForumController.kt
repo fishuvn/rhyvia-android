@@ -68,6 +68,23 @@ data class ForumUiState(
     val replyWriteState: ForumWriteState<ForumPostItem> = ForumWriteState.Idle,
 )
 
+data class ForumCallbacks(
+    val onRefresh: () -> Unit,
+    val onSelectCategory: (String?) -> Unit,
+    val onSearchQueryChange: (String) -> Unit,
+    val onSelectSort: (ForumSortOption) -> Unit,
+    val onLoadMoreThreads: () -> Unit,
+    val onOpenThread: (String) -> Unit,
+    val onCloseThread: () -> Unit,
+    val onLoadMorePosts: () -> Unit,
+    val onClearHighlight: () -> Unit,
+    val onStartThreadDraft: (String) -> Unit,
+    val onUpdateThreadDraft: ((ForumThreadDraft) -> ForumThreadDraft) -> Unit,
+    val onSubmitThread: () -> Unit,
+    val onUpdateReplyDraft: ((ForumReplyDraft) -> ForumReplyDraft) -> Unit,
+    val onSubmitReply: () -> Unit,
+)
+
 class ForumController(
     private val remote: ForumRemoteDataSource,
     private val cache: ForumCacheStore?,
