@@ -234,8 +234,11 @@ object SafeMarkdownParser {
         depth: Int,
         out: MutableList<SafeInline>,
     ): Int? {
-        val isBoldStart = depth < MAX_INLINE_DEPTH && input[start] == '*' && start + 1 < input.length &&
-            input[start + 1] == '*'
+        val isBoldStart =
+            depth < MAX_INLINE_DEPTH &&
+                input[start] == '*' &&
+                start + 1 < input.length &&
+                input[start + 1] == '*'
         if (!isBoldStart) return null
         val end = input.indexOf("**", start + 2)
         if (end <= start + 2) return null
