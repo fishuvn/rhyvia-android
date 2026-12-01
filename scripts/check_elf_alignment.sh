@@ -29,8 +29,11 @@ else
   REQUIRED_ABIS=("armeabi-v7a" "arm64-v8a" "x86" "x86_64")
 fi
 
-# Strict allowlist of expected native libraries in M1
-ALLOWED_SO_REGEX='^(libmaplibre\.so|libandroidx\.graphics\.path\.so)$'
+# Strict allowlist of audited native libraries (all 4 ABIs + 16 KB ELF aligned):
+# - libmaplibre.so (org.maplibre.gl:android-sdk-opengl:13.7.1, BSD-2-Clause)
+# - libandroidx.graphics.path.so (androidx.graphics:graphics-path, Apache-2.0)
+# - libdatastore_shared_counter.so (androidx.datastore:datastore-core-android:1.1.7, Apache-2.0)
+ALLOWED_SO_REGEX='^(libmaplibre\.so|libandroidx\.graphics\.path\.so|libdatastore_shared_counter\.so)$'
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
