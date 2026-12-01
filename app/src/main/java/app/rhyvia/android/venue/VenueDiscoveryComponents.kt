@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.rhyvia.android.contributions.CabinetConfirmActionButton
+import app.rhyvia.android.contributions.CabinetConfirmState
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.CabinetClusterEngine
@@ -493,12 +495,17 @@ private fun ClusterMemberList(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 fun VenueDetailPanel(
     state: VenueDetailSheetState,
     onRetry: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    cabinetConfirmStates: Map<String, CabinetConfirmState> = emptyMap(),
+    onConfirmCabinetWorking: ((String) -> Unit)? = null,
+    onOpenReportProblem: ((String, String?) -> Unit)? = null,
+    onOpenSuggestEdit: ((String) -> Unit)? = null,
 ) {
     when (state) {
         VenueDetailSheetState.Closed -> Unit
@@ -535,17 +542,26 @@ fun VenueDetailPanel(
                 isStale = state.isStale,
                 notice = state.notice,
                 onClose = onClose,
+                cabinetConfirmStates = cabinetConfirmStates,
+                onConfirmCabinetWorking = onConfirmCabinetWorking,
+                onOpenReportProblem = onOpenReportProblem,
+                onOpenSuggestEdit = onOpenSuggestEdit,
                 modifier = modifier,
             )
     }
 }
 
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 private fun VenueDetailLoadedCard(
     detail: PublicVenueDetailResponse,
     isStale: Boolean,
     notice: String?,
     onClose: () -> Unit,
+    cabinetConfirmStates: Map<String, CabinetConfirmState>,
+    onConfirmCabinetWorking: ((String) -> Unit)?,
+    onOpenReportProblem: ((String, String?) -> Unit)?,
+    onOpenSuggestEdit: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val venue = detail.venue
@@ -586,6 +602,22 @@ private fun VenueDetailLoadedCard(
                 Text(text = "Hours: $hours", style = MaterialTheme.typography.bodySmall)
             }
             VenueFreshnessBlock(verifiedText = verifiedText, confirmedText = confirmedText)
+            if (onOpenReportProblem != null || onOpenSuggestEdit != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (onOpenReportProblem != null) {
+                        OutlinedButton(
+                            onClick = { onOpenReportProblem(venue.id, null) },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        ) { Text("Report issue") }
+                    }
+                    if (onOpenSuggestEdit != null) {
+                        OutlinedButton(
+                            onClick = { onOpenSuggestEdit(venue.id) },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        ) { Text("Suggest edit") }
+                    }
+                }
+            }
             Text(
                 text = "Cabinets (${venue.workingCabinetCount}/${venue.totalCabinetCount} working)",
                 style = MaterialTheme.typography.titleSmall,
@@ -596,7 +628,11 @@ private fun VenueDetailLoadedCard(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
             ) {
                 items(detail.cabinets, key = { it.id }) { cab ->
-                    PublicCabinetRow(cab = cab)
+                    PublicCabinetRow(
+                        cab = cab,
+                        confirmState = cabinetConfirmStates[cab.id] ?: CabinetConfirmState.Idle,
+                        onConfirmWorking = onConfirmCabinetWorking?.let { handler -> { handler(cab.id) } },
+                    )
                 }
             }
         }
@@ -604,13 +640,17 @@ private fun VenueDetailLoadedCard(
 }
 
 @Composable
-private fun PublicCabinetRow(cab: app.rhyvia.android.core.model.PublicVenueCabinet) {
+private fun PublicCabinetRow(
+    cab: app.rhyvia.android.core.model.PublicVenueCabinet,
+    confirmState: CabinetConfirmState = CabinetConfirmState.Idle,
+    onConfirmWorking: (() -> Unit)? = null,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -639,6 +679,9 @@ private fun PublicCabinetRow(cab: app.rhyvia.android.core.model.PublicVenueCabin
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (onConfirmWorking != null) {
+                CabinetConfirmActionButton(confirmState = confirmState, onConfirmClick = onConfirmWorking)
+            }
         }
     }
 }

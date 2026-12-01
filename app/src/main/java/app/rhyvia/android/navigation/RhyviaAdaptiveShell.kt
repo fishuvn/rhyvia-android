@@ -24,9 +24,18 @@ import app.rhyvia.android.catalog.GamesDirectoryCallbacks
 import app.rhyvia.android.catalog.GamesDirectoryScreen
 import app.rhyvia.android.catalog.SongsBrowserCallbacks
 import app.rhyvia.android.catalog.SongsBrowserScreen
+import app.rhyvia.android.contributions.ProblemReportDialog
+import app.rhyvia.android.contributions.VenueChangeRequestDialog
+import app.rhyvia.android.contributions.VenueContributionsViewModel
 import app.rhyvia.android.core.auth.AuthCallbackResult
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
+import app.rhyvia.android.core.model.RhyviaDeepLink
+import app.rhyvia.android.core.model.VenueChangeRequestDraft
+import app.rhyvia.android.core.model.VenueChangeRequestType
+import app.rhyvia.android.notifications.NotificationsViewModel
+import app.rhyvia.android.notifications.ProfileHubCallbacks
+import app.rhyvia.android.notifications.ProfileNotificationsAndContributionsScreen
 import app.rhyvia.android.venue.VenueDiscoveryCallbacks
 import app.rhyvia.android.venue.VenueDiscoveryScreen
 import app.rhyvia.android.venue.VenueDiscoveryViewModel
@@ -114,6 +123,13 @@ private fun RhyviaDestinationContent(
                 callbacks = rememberSongsCallbacks(catalogViewModel),
                 modifier = modifier,
             )
+        TopLevelDestination.PROFILE ->
+            ProfileHubRoute(
+                onOpenDeepLink = { link ->
+                    if (link is RhyviaDeepLink.Songs) onNavigateToSongs()
+                },
+                modifier = modifier,
+            )
         else ->
             MilestonePlaceholderScreen(
                 destination = selected,
@@ -126,18 +142,89 @@ private fun RhyviaDestinationContent(
 }
 
 @Composable
+private fun ProfileHubRoute(
+    onOpenDeepLink: (RhyviaDeepLink) -> Unit,
+    modifier: Modifier = Modifier,
+    notificationsViewModel: NotificationsViewModel = hiltViewModel(),
+    contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
+) {
+    val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
+    val pushState by notificationsViewModel.pushState.collectAsStateWithLifecycle()
+    val contributionsState by contributionsViewModel.uiState.collectAsStateWithLifecycle()
+    ProfileNotificationsAndContributionsScreen(
+        notificationsState = notificationsState,
+        pushState = pushState,
+        contributionsState = contributionsState,
+        callbacks =
+            ProfileHubCallbacks(
+                onRefreshInbox = { unreadOnly -> notificationsViewModel.refresh(unreadOnly) },
+                onLoadMoreInbox = notificationsViewModel::loadMore,
+                onMarkItemRead = notificationsViewModel::markRead,
+                onMarkAllRead = notificationsViewModel::markAllRead,
+                onOpenDeepLink = onOpenDeepLink,
+                onUpdatePreferences = notificationsViewModel::updatePreferences,
+                onPermissionResult = notificationsViewModel::onNotificationPermissionResult,
+                onRefreshContributions = contributionsViewModel::loadHistory,
+            ),
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun VenueDiscoveryRoute(
     games: List<app.rhyvia.android.core.model.Game>,
     modifier: Modifier = Modifier,
     venueDiscoveryViewModel: VenueDiscoveryViewModel = hiltViewModel(),
+    contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
 ) {
     val venueState by venueDiscoveryViewModel.uiState.collectAsStateWithLifecycle()
+    val contribState by contributionsViewModel.uiState.collectAsStateWithLifecycle()
+    var showReportDialog by rememberSaveable { mutableStateOf(false) }
+    var showChangeDialog by rememberSaveable { mutableStateOf(false) }
+
     VenueDiscoveryScreen(
         state = venueState,
         games = games,
         callbacks = rememberVenueCallbacks(venueDiscoveryViewModel),
+        cabinetConfirmStates = contribState.cabinetConfirmStates,
+        onConfirmCabinetWorking = contributionsViewModel::confirmCabinetWorking,
+        onOpenReportProblem = { venueId, cabinetId ->
+            contributionsViewModel.startProblemReport(venueId = venueId, cabinetId = cabinetId)
+            showReportDialog = true
+        },
+        onOpenSuggestEdit = { venueId ->
+            contributionsViewModel.startVenueChange(
+                VenueChangeRequestDraft(
+                    requestType = VenueChangeRequestType.UPDATE_VENUE,
+                    venueId = venueId,
+                ),
+            )
+            showChangeDialog = true
+        },
         modifier = modifier,
     )
+    if (showReportDialog) {
+        contribState.problemReportDraft?.let { draft ->
+            ProblemReportDialog(
+                draft = draft,
+                submissionState = contribState.problemReportState,
+                onUpdateDraft = contributionsViewModel::updateProblemReport,
+                onSubmit = contributionsViewModel::submitProblemReport,
+                onDismiss = { showReportDialog = false },
+            )
+        }
+    }
+    if (showChangeDialog) {
+        contribState.venueChangeDraft?.let { draft ->
+            VenueChangeRequestDialog(
+                draft = draft,
+                submissionState = contribState.venueChangeState,
+                onUpdateDraft = contributionsViewModel::updateVenueChange,
+                onSubmit = contributionsViewModel::submitVenueChange,
+                onDismiss = { showChangeDialog = false },
+            )
+        }
+    }
 }
 
 private fun rememberVenueCallbacks(viewModel: VenueDiscoveryViewModel): VenueDiscoveryCallbacks =

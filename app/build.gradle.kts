@@ -160,6 +160,8 @@ dependencies {
 
     // MapLibre Native Android OpenGL ES (sole native .so; verified via scripts/check_elf_alignment.sh)
     implementation(libs.maplibre.android.opengl)
+    // Pure Java/Kotlin Firebase Cloud Messaging AAR (no native .so binaries; runtime-guarded when unconfigured)
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

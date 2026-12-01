@@ -2,6 +2,7 @@ package app.rhyvia.android
 
 import android.app.Application
 import app.rhyvia.android.core.network.RhyviaEnvironment
+import app.rhyvia.android.notifications.RhyviaNotificationChannels
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -11,7 +12,12 @@ import javax.inject.Named
 import javax.inject.Singleton
 
 @HiltAndroidApp
-class RhyviaApplication : Application()
+class RhyviaApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        RhyviaNotificationChannels.ensureCreated(this)
+    }
+}
 
 @Module
 @InstallIn(SingletonComponent::class)

@@ -68,4 +68,30 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideVenueRemoteDataSource(client: VenueApiClient): VenueRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideContributionApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): ContributionApiClient = ContributionApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideContributionRemoteDataSource(client: ContributionApiClient): ContributionRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideNotificationApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): NotificationApiClient = NotificationApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideNotificationRemoteDataSource(client: NotificationApiClient): NotificationRemoteDataSource = client
 }
