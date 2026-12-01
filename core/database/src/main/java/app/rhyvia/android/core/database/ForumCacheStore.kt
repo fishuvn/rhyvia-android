@@ -145,8 +145,9 @@ class RoomForumCacheStore(
         nowEpochMs: Long,
     ): CachedForumThreadSnapshot? {
         val entity = dao.getForumThreadById(threadId) ?: return null
-        val thread = runCatching { json.decodeFromString<ForumThreadSummary>(entity.payloadJson) }.getOrNull()
-            ?: return null
+        val thread =
+            runCatching { json.decodeFromString<ForumThreadSummary>(entity.payloadJson) }.getOrNull()
+                ?: return null
         val posts =
             dao.getForumPosts(threadId).mapNotNull { row ->
                 runCatching { json.decodeFromString<ForumPostItem>(row.payloadJson) }.getOrNull()

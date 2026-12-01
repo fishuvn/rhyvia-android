@@ -141,8 +141,7 @@ private class InMemoryForumCache : ForumCacheStore {
         cachedProfile = profile
     }
 
-    override suspend fun readAccountProfile(userId: String): UserProfile? =
-        cachedProfile?.takeIf { it.id == userId }
+    override suspend fun readAccountProfile(userId: String): UserProfile? = cachedProfile?.takeIf { it.id == userId }
 
     override suspend fun clearAccountScopedProfile() {
         cachedProfile = null
