@@ -79,9 +79,7 @@ class VenueApiClient(
         }
     }
 
-    override suspend fun fetchNearbyVenues(
-        query: VenueNearbyQuery,
-    ): ApiOutcome<VenueHttpResult<VenueNearbyResponse>> {
+    override suspend fun fetchNearbyVenues(query: VenueNearbyQuery): ApiOutcome<VenueHttpResult<VenueNearbyResponse>> {
         val normalized = query.normalized()
         return executeReadWithRetry {
             val response =
@@ -105,9 +103,7 @@ class VenueApiClient(
         }
     }
 
-    override suspend fun fetchVenueDetail(
-        slug: String,
-    ): ApiOutcome<VenueHttpResult<PublicVenueDetailResponse>> {
+    override suspend fun fetchVenueDetail(slug: String): ApiOutcome<VenueHttpResult<PublicVenueDetailResponse>> {
         val cleanSlug = slug.trim().lowercase()
         if (!VenueSlugValidator.isValid(cleanSlug)) {
             return ApiOutcome.Failure(
