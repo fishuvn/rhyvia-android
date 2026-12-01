@@ -5,6 +5,19 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val robolectricSdks by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
+
+val prepareRobolectricSdks by tasks.registering(Sync::class) {
+    from(robolectricSdks)
+    into(robolectricSdkDir)
+}
+
 android {
     namespace = "app.rhyvia.android.core.database"
     compileSdk = 36
@@ -24,6 +37,11 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.dependsOn(prepareRobolectricSdks)
+            test.systemProperty("robolectric.offline", "true")
+            test.systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+        }
     }
 }
 
@@ -40,4 +58,5 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    robolectricSdks(libs.robolectric.android.all)
 }
