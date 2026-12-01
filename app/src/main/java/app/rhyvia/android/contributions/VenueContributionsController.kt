@@ -146,35 +146,41 @@ class VenueContributionsController(
     suspend fun submitProblemReport(session: StoredAuthSession?): ApiOutcome<ProblemReportRecord?> {
         syncSession(session)
         val draft = _state.value.problemReportDraft
-            ?: return failProblemReport(AppError(CanonicalErrorCode.VALIDATION_ERROR, "No draft active.", false))
         val valid = requireValidSession(session)
-            ?: return failProblemReport(AppError(CanonicalErrorCode.UNAUTHENTICATED, "Sign in to report.", false))
-        val validationMsg = draft.validate()
-        if (validationMsg != null) {
-            return failProblemReport(AppError(CanonicalErrorCode.VALIDATION_ERROR, validationMsg, false))
-        }
+        val preflightError =
+            when {
+                draft == null -> AppError(CanonicalErrorCode.VALIDATION_ERROR, "No draft active.", false)
+                valid == null -> AppError(CanonicalErrorCode.UNAUTHENTICATED, "Sign in to report.", false)
+                draft.validate() != null ->
+                    AppError(CanonicalErrorCode.VALIDATION_ERROR, draft.validate().orEmpty(), false)
+                else -> null
+            }
+        if (preflightError != null) return failProblemReport(preflightError)
         if (_state.value.problemReportState is SubmissionState.Submitting) {
             return ApiOutcome.Failure(AppError(CanonicalErrorCode.CONFLICT, "Submission in progress.", false))
         }
+        val activeDraft = requireNotNull(draft)
+        val activeSession = requireNotNull(valid)
         _state.update { it.copy(problemReportState = SubmissionState.Submitting) }
-        return when (val res = remote.submitProblemReport(valid.accessToken, valid.userId, draft)) {
+        val result = remote.submitProblemReport(activeSession.accessToken, activeSession.userId, activeDraft)
+        return when (result) {
             is ApiOutcome.Success -> {
                 _state.update { state ->
-                    val updated = listOf(res.value) + state.myProblemReports.filterNot { it.id == res.value.id }
+                    val updated = listOf(result.value) + state.myProblemReports.filterNot { it.id == result.value.id }
                     state.copy(
-                        problemReportState = SubmissionState.Succeeded(res.value, idempotentDuplicate = false),
+                        problemReportState = SubmissionState.Succeeded(result.value, idempotentDuplicate = false),
                         myProblemReports = updated,
                     )
                 }
-                ApiOutcome.Success(res.value)
+                ApiOutcome.Success(result.value)
             }
             is ApiOutcome.Failure -> {
-                if (res.error.code == CanonicalErrorCode.CONFLICT) {
+                if (result.error.code == CanonicalErrorCode.CONFLICT) {
                     val dup = SubmissionState.Succeeded<ProblemReportRecord>(record = null, idempotentDuplicate = true)
                     _state.update { it.copy(problemReportState = dup) }
                     ApiOutcome.Success(null)
                 } else {
-                    failProblemReport(res.error)
+                    failProblemReport(result.error)
                 }
             }
         }
@@ -202,36 +208,43 @@ class VenueContributionsController(
     suspend fun submitVenueChangeRequest(session: StoredAuthSession?): ApiOutcome<VenueChangeRequestRecord?> {
         syncSession(session)
         val draft = _state.value.venueChangeDraft
-            ?: return failVenueChange(AppError(CanonicalErrorCode.VALIDATION_ERROR, "No draft active.", false))
         val valid = requireValidSession(session)
-            ?: return failVenueChange(AppError(CanonicalErrorCode.UNAUTHENTICATED, "Sign in to edit venues.", false))
-        val validationMsg = draft.validate()
-        if (validationMsg != null) {
-            return failVenueChange(AppError(CanonicalErrorCode.VALIDATION_ERROR, validationMsg, false))
-        }
+        val preflightError =
+            when {
+                draft == null -> AppError(CanonicalErrorCode.VALIDATION_ERROR, "No draft active.", false)
+                valid == null -> AppError(CanonicalErrorCode.UNAUTHENTICATED, "Sign in to edit venues.", false)
+                draft.validate() != null ->
+                    AppError(CanonicalErrorCode.VALIDATION_ERROR, draft.validate().orEmpty(), false)
+                else -> null
+            }
+        if (preflightError != null) return failVenueChange(preflightError)
         if (_state.value.venueChangeState is SubmissionState.Submitting) {
             return ApiOutcome.Failure(AppError(CanonicalErrorCode.CONFLICT, "Submission in progress.", false))
         }
+        val activeDraft = requireNotNull(draft)
+        val activeSession = requireNotNull(valid)
         _state.update { it.copy(venueChangeState = SubmissionState.Submitting) }
-        return when (val res = remote.submitVenueChangeRequest(valid.accessToken, valid.userId, draft)) {
+        val result = remote.submitVenueChangeRequest(activeSession.accessToken, activeSession.userId, activeDraft)
+        return when (result) {
             is ApiOutcome.Success -> {
                 _state.update { state ->
-                    val updated = listOf(res.value) + state.myVenueChangeRequests.filterNot { it.id == res.value.id }
+                    val record = result.value
+                    val updated = listOf(record) + state.myVenueChangeRequests.filterNot { it.id == record.id }
                     state.copy(
-                        venueChangeState = SubmissionState.Succeeded(res.value, idempotentDuplicate = false),
+                        venueChangeState = SubmissionState.Succeeded(record, idempotentDuplicate = false),
                         myVenueChangeRequests = updated,
                     )
                 }
-                ApiOutcome.Success(res.value)
+                ApiOutcome.Success(result.value)
             }
             is ApiOutcome.Failure -> {
-                if (res.error.code == CanonicalErrorCode.CONFLICT) {
+                if (result.error.code == CanonicalErrorCode.CONFLICT) {
                     val dup =
                         SubmissionState.Succeeded<VenueChangeRequestRecord>(record = null, idempotentDuplicate = true)
                     _state.update { it.copy(venueChangeState = dup) }
                     ApiOutcome.Success(null)
                 } else {
-                    failVenueChange(res.error)
+                    failVenueChange(result.error)
                 }
             }
         }

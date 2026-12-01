@@ -126,9 +126,10 @@ class NotificationsAndPushLifecycleTest {
 
                             override suspend fun currentToken(): String? = currentToken
                         },
-                    permissionInspector = object : PushPermissionInspector {
-                        override fun currentStatus(): PushPermissionStatus = permStatus
-                    },
+                    permissionInspector =
+                        object : PushPermissionInspector {
+                            override fun currentStatus(): PushPermissionStatus = permStatus
+                        },
                     metadataStore = metaStore,
                     appVersionName = "0.4.0",
                     pushEnvironment = PushEnvironment.SANDBOX,
