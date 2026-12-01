@@ -42,4 +42,17 @@ object NetworkModule {
         @Named("appVersionName") appVersionName: String,
         json: Json,
     ): MetaApiClient = MetaApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideCatalogApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): CatalogApiClient = CatalogApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideCatalogRemoteDataSource(client: CatalogApiClient): CatalogRemoteDataSource = client
 }

@@ -17,6 +17,12 @@ data class RhyviaEnvironment(
     val metaEndpointUrl: String
         get() = "${webOrigin.trimEnd('/')}/api/v1/meta"
 
+    val songsEndpointUrl: String
+        get() = "${webOrigin.trimEnd('/')}/api/songs"
+
+    val supabaseRestGamesUrl: String
+        get() = "${supabaseUrl.trimEnd('/')}/rest/v1/games"
+
     val oauthRedirectUri: String
         get() = "$oauthCallbackScheme://auth/callback"
 }

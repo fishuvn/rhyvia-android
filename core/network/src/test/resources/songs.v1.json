@@ -1,0 +1,75 @@
+{
+  "songs": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "game_id": "aaaa1111-1111-4111-8111-111111111111",
+      "game_slug": "maimai-dx",
+      "game_name": "maimai DX",
+      "external_id": "maimai-altale",
+      "title": "Altale",
+      "artist": "Sakuzyo",
+      "genre": "GAME & VARIETY",
+      "bpm_text": "90",
+      "version_added": "maimai DX",
+      "release_date": "2019-07-11",
+      "jacket_url": null,
+      "youtube_url": "https://youtu.be/dQw4w9WgXcQ",
+      "is_locked": false,
+      "charts": [
+        {
+          "id": "c1111111-1111-4111-8111-111111111111",
+          "chart_type": "DX",
+          "difficulty": "EXPERT",
+          "level_display": "12",
+          "level_value": 12.2,
+          "note_designer": "RHYVIA Mapper",
+          "total_notes": 620,
+          "youtube_url": null
+        },
+        {
+          "id": "c2222222-2222-4222-8222-222222222222",
+          "chart_type": "DX",
+          "difficulty": "MASTER",
+          "level_display": "13+",
+          "level_value": 13.7,
+          "note_designer": "RHYVIA Mapper",
+          "total_notes": 842,
+          "youtube_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12"
+        }
+      ],
+      "max_level": 13.7,
+      "min_level": 12.2,
+      "total_count": 2
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "game_id": "bbbb2222-2222-4222-8222-222222222222",
+      "game_slug": "sound-voltex",
+      "game_name": "SOUND VOLTEX",
+      "title": "Lachryma《Re:Queen'M》",
+      "artist": "かねこちはる",
+      "genre": "SDVX ORIGINAL",
+      "charts": [
+        {
+          "id": "c3333333-3333-4333-8333-333333333333",
+          "chart_type": "STD",
+          "difficulty": "GRV",
+          "level_display": "20",
+          "level_value": 20.0
+        }
+      ],
+      "max_level": 20.0,
+      "min_level": 20.0,
+      "total_count": 2
+    }
+  ],
+  "totalCount": 2,
+  "page": 1,
+  "limit": 24,
+  "totalPages": 1,
+  "configured": true,
+  "facets": {
+    "genres": ["GAME & VARIETY", "SDVX ORIGINAL"],
+    "versions": ["III GRAVITY WARS", "maimai DX"]
+  }
+}

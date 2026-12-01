@@ -17,7 +17,7 @@ Native Kotlin + Jetpack Compose Android application for RHYVIA (phones & tablets
 - Room offline cache foundation (OS SQLite, zero bundled native `.so`).
 - MapLibre OpenGL (`org.maplibre.gl:android-sdk-opengl:13.7.1`) declared for real ABI & 16 KB ELF alignment verification in CI.
 
-> **Feature Boundaries:** Full Games, Songs, Maps, Venues, Forum, Moderation, and Push features are intentionally deferred to Milestones M2–M6.
+> **Milestone M2 Implemented:** Games Directory, Song & Chart DB (`GET /api/songs` search, facets, sorting, pagination, chart details), YouTube gameplay query parity (`YoutubeQueryBuilder`), and Room v2 bounded offline cache (500-song deterministic LRU + cascade chart cleanup + 24h games TTL). See [docs/M2_CATALOG_AND_CACHE.md](./docs/M2_CATALOG_AND_CACHE.md). Full Maps, Venues, Forum, Moderation, and Push features belong to Milestones M3–M6.
 
 ## Local & CI Commands
 

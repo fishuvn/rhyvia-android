@@ -1,0 +1,104 @@
+{
+  "search": [
+    {
+      "name": "unicode_kaomoji_dx",
+      "gameName": "maimai DX",
+      "title": "☆*:.｡. o(≧▽≦)o .｡.:*☆",
+      "difficulty": "MASTER",
+      "chartType": "DX",
+      "expectedUrl": "https://www.youtube.com/results?search_query=maimai+DX+%E2%98%86*%3A.%EF%BD%A1.+o%28%E2%89%A7%E2%96%BD%E2%89%A6%29o+.%EF%BD%A1.%3A*%E2%98%86+MASTER+DX+gameplay"
+    },
+    {
+      "name": "special_chars_no_optionals",
+      "gameName": "SOUND VOLTEX",
+      "title": "†Яiпity† & #1",
+      "difficulty": null,
+      "chartType": null,
+      "expectedUrl": "https://www.youtube.com/results?search_query=SOUND+VOLTEX+%E2%80%A0%D0%AFi%D0%BFity%E2%80%A0+%26+%231+gameplay"
+    },
+    {
+      "name": "whitespace_trim_and_blank_optionals",
+      "gameName": "  CHUNITHM  ",
+      "title": "  End Time  ",
+      "difficulty": "   ",
+      "chartType": "",
+      "expectedUrl": "https://www.youtube.com/results?search_query=CHUNITHM+End+Time+gameplay"
+    },
+    {
+      "name": "cjk_taiko_oni",
+      "gameName": "Taiko no Tatsujin",
+      "title": "さいたま2000",
+      "difficulty": "ONI",
+      "chartType": "STD",
+      "expectedUrl": "https://www.youtube.com/results?search_query=Taiko+no+Tatsujin+%E3%81%95%E3%81%84%E3%81%9F%E3%81%BE2000+ONI+STD+gameplay"
+    },
+    {
+      "name": "apostrophe_and_colon",
+      "gameName": "pop'n music",
+      "title": "Lachryma《Re:Queen'M》",
+      "difficulty": "RE:MASTER",
+      "chartType": "DX",
+      "expectedUrl": "https://www.youtube.com/results?search_query=pop%27n+music+Lachryma%E3%80%8ARe%3AQueen%27M%E3%80%8B+RE%3AMASTER+DX+gameplay"
+    },
+    {
+      "name": "plus_and_percent_and_equals",
+      "gameName": "beatmania IIDX",
+      "title": "100% + A=B? / C#",
+      "difficulty": "ANOTHER",
+      "chartType": "SP",
+      "expectedUrl": "https://www.youtube.com/results?search_query=beatmania+IIDX+100%25+%2B+A%3DB%3F+%2F+C%23+ANOTHER+SP+gameplay"
+    },
+    {
+      "name": "all_empty_fields",
+      "gameName": "   ",
+      "title": "",
+      "difficulty": null,
+      "chartType": "",
+      "expectedUrl": "https://www.youtube.com/results?search_query=gameplay"
+    },
+    {
+      "name": "only_difficulty_present",
+      "gameName": "DDR",
+      "title": "MAX 300",
+      "difficulty": "CHALLENGE",
+      "chartType": null,
+      "expectedUrl": "https://www.youtube.com/results?search_query=DDR+MAX+300+CHALLENGE+gameplay"
+    }
+  ],
+  "sanitize": [
+    { "raw": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "raw": "https://youtu.be/dQw4w9WgXcQ", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "raw": "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&t=95", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=95" },
+    { "raw": "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "raw": "https://youtube.com/live/dQw4w9WgXcQ/", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "raw": "https://www.youtube.com/embed/dQw4w9WgXcQ?t=0", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=0" },
+    { "raw": "https://youtu.be/dQw4w9WgXcQ?t=604800", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=604800" },
+    { "raw": "https://youtu.be/dQw4w9WgXcQ?t=604801", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "raw": "https://youtu.be/dQw4w9WgXcQ?t=notanumber", "expected": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "raw": "https://www.youtube.com:8443/watch?v=dQw4w9WgXcQ", "expected": null },
+    { "raw": "https://youtu.be:444/dQw4w9WgXcQ", "expected": null },
+    { "raw": "javascript:alert(1)", "expected": null },
+    { "raw": "data:text/html,<script>alert(1)</script>", "expected": null },
+    { "raw": "http://www.youtube.com/watch?v=dQw4w9WgXcQ", "expected": null },
+    { "raw": "https://evil.example/watch?v=dQw4w9WgXcQ", "expected": null },
+    { "raw": "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", "expected": null },
+    { "raw": "https://user:pass@www.youtube.com/watch?v=dQw4w9WgXcQ", "expected": null },
+    { "raw": "https://www.youtube.com/watch?v=short", "expected": null },
+    { "raw": "", "expected": null },
+    { "raw": "   ", "expected": null }
+  ],
+  "level": [
+    { "raw": "13+", "expected": 13.7 },
+    { "raw": "14", "expected": 14.0 },
+    { "raw": "18", "expected": 18.0 },
+    { "raw": "14.9", "expected": 14.9 },
+    { "raw": "0", "expected": 0.0 },
+    { "raw": "99.9", "expected": 99.9 },
+    { "raw": "100", "expected": null },
+    { "raw": "?", "expected": null },
+    { "raw": "", "expected": null },
+    { "raw": "-1", "expected": null },
+    { "raw": "  13+  ", "expected": 13.7 },
+    { "raw": "12.34", "expected": null }
+  ]
+}

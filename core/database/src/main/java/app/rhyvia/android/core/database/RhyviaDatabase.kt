@@ -2,17 +2,24 @@ package app.rhyvia.android.core.database
 
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Relation
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Bounded read-through offline cache entities (ADR-0004).
  * Room runs on Android OS framework SQLite (zero bundled native .so binaries).
- * Account-specific private state must be cleared via clearAccountScopedData() on logout/deletion.
+ * Account-specific private state must be cleared via clearAccountScopedProfile() on logout/deletion.
  */
 @Entity(tableName = "cached_games")
 data class CachedGameEntity(
@@ -22,19 +29,66 @@ data class CachedGameEntity(
     val shortName: String,
     val publisher: String,
     val accentColor: String?,
+    val isActive: Boolean,
     val sortOrder: Int,
+    val createdAt: String?,
     val cachedAtEpochMs: Long,
+    val fetchedAtEpochMs: Long,
 )
 
 @Entity(tableName = "cached_recent_songs")
-data class CachedRecentSongEntity(
+data class CachedSongEntity(
     @PrimaryKey val id: String,
     val gameId: String,
+    val gameSlug: String,
+    val gameName: String,
+    val externalId: String?,
     val title: String,
     val artist: String,
     val genre: String,
-    val payloadJson: String,
-    val lastViewedAtEpochMs: Long,
+    val bpmText: String?,
+    val versionAdded: String?,
+    val releaseDate: String?,
+    val jacketUrl: String?,
+    val youtubeUrl: String?,
+    val isLocked: Boolean,
+    val maxLevel: Double?,
+    val minLevel: Double?,
+    val lastAccessedAtEpochMs: Long,
+    val fetchedAtEpochMs: Long,
+)
+
+@Entity(
+    tableName = "cached_song_charts",
+    foreignKeys = [
+        ForeignKey(
+            entity = CachedSongEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["songId"])],
+)
+data class CachedSongChartEntity(
+    @PrimaryKey val id: String,
+    val songId: String,
+    val chartType: String,
+    val difficulty: String,
+    val levelDisplay: String,
+    val levelValue: Double?,
+    val noteDesigner: String?,
+    val totalNotes: Int?,
+    val youtubeUrl: String?,
+)
+
+data class CachedSongWithCharts(
+    @Embedded val song: CachedSongEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "songId",
+    )
+    val charts: List<CachedSongChartEntity>,
 )
 
 @Entity(tableName = "cached_recent_venues")
@@ -60,29 +114,66 @@ data class CachedAccountProfileEntity(
 
 @Dao
 interface CacheDao {
-    @Query("SELECT * FROM cached_games ORDER BY sortOrder ASC")
+    @Query("SELECT * FROM cached_games ORDER BY sortOrder ASC, name ASC")
     suspend fun getGames(): List<CachedGameEntity>
+
+    @Query("SELECT MAX(fetchedAtEpochMs) FROM cached_games")
+    suspend fun getMaxGamesFetchedAt(): Long?
+
+    @Query("DELETE FROM cached_games")
+    suspend fun clearGames()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGames(games: List<CachedGameEntity>)
 
-    @Query("SELECT * FROM cached_recent_songs ORDER BY lastViewedAtEpochMs DESC LIMIT :limit")
-    suspend fun getRecentSongs(limit: Int = 50): List<CachedRecentSongEntity>
+    @Transaction
+    @Query("SELECT * FROM cached_recent_songs ORDER BY lastAccessedAtEpochMs DESC, id ASC")
+    suspend fun getAllSongsWithCharts(): List<CachedSongWithCharts>
+
+    @Transaction
+    @Query("SELECT * FROM cached_recent_songs WHERE id = :songId LIMIT 1")
+    suspend fun getSongWithCharts(songId: String): CachedSongWithCharts?
+
+    @Query("SELECT fetchedAtEpochMs FROM cached_recent_songs WHERE id = :songId LIMIT 1")
+    suspend fun getSongFetchedAt(songId: String): Long?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSong(song: CachedRecentSongEntity)
+    suspend fun upsertSong(song: CachedSongEntity)
 
+    @Query("DELETE FROM cached_song_charts WHERE songId = :songId")
+    suspend fun deleteChartsForSong(songId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCharts(charts: List<CachedSongChartEntity>)
+
+    @Query("UPDATE cached_recent_songs SET lastAccessedAtEpochMs = :accessedAtEpochMs WHERE id = :songId")
+    suspend fun touchSong(
+        songId: String,
+        accessedAtEpochMs: Long,
+    )
+
+    /**
+     * Deterministic LRU eviction with stable tie-breaking (most recent access kept;
+     * lexicographically smaller ID wins exact timestamp ties).
+     * ForeignKey.CASCADE on cached_song_charts deletes child charts atomically.
+     */
     @Query(
         """
         DELETE FROM cached_recent_songs
         WHERE id NOT IN (
             SELECT id FROM cached_recent_songs
-            ORDER BY lastViewedAtEpochMs DESC
+            ORDER BY lastAccessedAtEpochMs DESC, id ASC
             LIMIT :maxEntries
         )
         """,
     )
     suspend fun pruneSongsToCap(maxEntries: Int = CacheBounds.MAX_CACHED_SONGS)
+
+    @Query("SELECT COUNT(*) FROM cached_recent_songs")
+    suspend fun countSongs(): Int
+
+    @Query("SELECT COUNT(*) FROM cached_song_charts")
+    suspend fun countCharts(): Int
 
     @Query("SELECT * FROM cached_recent_venues ORDER BY lastViewedAtEpochMs DESC LIMIT :limit")
     suspend fun getRecentVenues(limit: Int = 50): List<CachedRecentVenueEntity>
@@ -95,7 +186,7 @@ interface CacheDao {
         DELETE FROM cached_recent_venues
         WHERE id NOT IN (
             SELECT id FROM cached_recent_venues
-            ORDER BY lastViewedAtEpochMs DESC
+            ORDER BY lastViewedAtEpochMs DESC, id ASC
             LIMIT :maxEntries
         )
         """,
@@ -125,14 +216,101 @@ object CacheBounds {
     ): Boolean = nowEpochMs - cachedAtEpochMs > ttlMs
 }
 
+object RhyviaDatabaseMigrations {
+    /**
+     * Upgrades M1 v1 disposable read-through cache to M2 v2 normalized songs + charts schema
+     * with ForeignKey CASCADE integrity and monotonic fetchedAtEpochMs timestamps.
+     */
+    val MIGRATION_1_2: Migration =
+        object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS cached_games")
+                db.execSQL("DROP TABLE IF EXISTS cached_recent_songs")
+                createGamesTable(db)
+                createSongsTable(db)
+                createSongChartsTable(db)
+            }
+        }
+
+    private fun createGamesTable(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cached_games (
+                id TEXT NOT NULL PRIMARY KEY,
+                slug TEXT NOT NULL,
+                name TEXT NOT NULL,
+                shortName TEXT NOT NULL,
+                publisher TEXT NOT NULL,
+                accentColor TEXT,
+                isActive INTEGER NOT NULL,
+                sortOrder INTEGER NOT NULL,
+                createdAt TEXT,
+                cachedAtEpochMs INTEGER NOT NULL,
+                fetchedAtEpochMs INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    private fun createSongsTable(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cached_recent_songs (
+                id TEXT NOT NULL PRIMARY KEY,
+                gameId TEXT NOT NULL,
+                gameSlug TEXT NOT NULL,
+                gameName TEXT NOT NULL,
+                externalId TEXT,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL,
+                genre TEXT NOT NULL,
+                bpmText TEXT,
+                versionAdded TEXT,
+                releaseDate TEXT,
+                jacketUrl TEXT,
+                youtubeUrl TEXT,
+                isLocked INTEGER NOT NULL,
+                maxLevel REAL,
+                minLevel REAL,
+                lastAccessedAtEpochMs INTEGER NOT NULL,
+                fetchedAtEpochMs INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    private fun createSongChartsTable(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cached_song_charts (
+                id TEXT NOT NULL PRIMARY KEY,
+                songId TEXT NOT NULL,
+                chartType TEXT NOT NULL,
+                difficulty TEXT NOT NULL,
+                levelDisplay TEXT NOT NULL,
+                levelValue REAL,
+                noteDesigner TEXT,
+                totalNotes INTEGER,
+                youtubeUrl TEXT,
+                FOREIGN KEY(songId) REFERENCES cached_recent_songs(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_cached_song_charts_songId ON cached_song_charts(songId)",
+        )
+    }
+}
+
 @Database(
     entities = [
         CachedGameEntity::class,
-        CachedRecentSongEntity::class,
+        CachedSongEntity::class,
+        CachedSongChartEntity::class,
         CachedRecentVenueEntity::class,
         CachedAccountProfileEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class RhyviaDatabase : RoomDatabase() {
