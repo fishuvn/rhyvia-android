@@ -283,6 +283,75 @@ object VenueMarkersGeoJsonBuilder {
             is VenueClusterMarker -> buildVenueProperties(marker, selected, isDarkTheme)
         }
 
+    private data class MarkerPalette(
+        val fillColor: String,
+        val strokeColor: String,
+        val textColor: String,
+        val haloColor: String = fillColor,
+    )
+
+    private fun resolveClusterPalette(
+        cluster: GroupClusterMarker,
+        selected: Boolean,
+        isDarkTheme: Boolean,
+    ): MarkerPalette {
+        val fillColor =
+            if (selected) {
+                if (isDarkTheme) "#4D88FF" else "#1756D6"
+            } else {
+                if (isDarkTheme) "#F1EFEA" else "#12151C"
+            }
+        val textColor = if (selected || !isDarkTheme) "#FFFFFF" else "#0E1117"
+        val haloColor =
+            if (selected) {
+                fillColor
+            } else if (cluster.unknownInventoryVenueCount > 0) {
+                if (isDarkTheme) "#FBBF24" else "#9A5B00"
+            } else {
+                fillColor
+            }
+        return MarkerPalette(
+            fillColor = fillColor,
+            strokeColor = if (isDarkTheme) "#0E1117" else "#FFFFFF",
+            textColor = textColor,
+            haloColor = haloColor,
+        )
+    }
+
+    private fun resolveVenuePalette(
+        status: InventoryStatus,
+        selected: Boolean,
+        isDarkTheme: Boolean,
+    ): MarkerPalette {
+        if (selected) {
+            return MarkerPalette(
+                fillColor = if (isDarkTheme) "#4D88FF" else "#1756D6",
+                strokeColor = if (isDarkTheme) "#FFFFFF" else "#12151C",
+                textColor = "#FFFFFF",
+            )
+        }
+        return when (status) {
+            InventoryStatus.UNKNOWN ->
+                MarkerPalette(
+                    fillColor = if (isDarkTheme) "#3F4C63" else "#636978",
+                    strokeColor = if (isDarkTheme) "#0E1117" else "#FFFFFF",
+                    textColor = "#FFFFFF",
+                )
+            InventoryStatus.ZERO_CONFIRMED ->
+                MarkerPalette(
+                    fillColor = if (isDarkTheme) "#1F2633" else "#FFFFFF",
+                    strokeColor = if (isDarkTheme) "#34D399" else "#0C7A4D",
+                    textColor = if (isDarkTheme) "#F1EFEA" else "#12151C",
+                )
+            InventoryStatus.CONFIRMED ->
+                MarkerPalette(
+                    fillColor = if (isDarkTheme) "#E0462E" else "#D9361F",
+                    strokeColor = if (isDarkTheme) "#0E1117" else "#FFFFFF",
+                    textColor = "#FFFFFF",
+                )
+        }
+    }
+
     private fun buildClusterProperties(
         cluster: GroupClusterMarker,
         selected: Boolean,
@@ -294,28 +363,7 @@ object VenueMarkersGeoJsonBuilder {
                 cluster.totalCabinets >= 25 -> 23.0
                 else -> 19.0
             }
-        val fillColor =
-            when {
-                selected && isDarkTheme -> "#4D88FF"
-                selected -> "#1756D6"
-                isDarkTheme -> "#F1EFEA"
-                else -> "#12151C"
-            }
-        val textColor =
-            when {
-                selected -> "#FFFFFF"
-                isDarkTheme -> "#0E1117"
-                else -> "#FFFFFF"
-            }
-        val haloColor =
-            when {
-                selected && isDarkTheme -> "#4D88FF"
-                selected -> "#1756D6"
-                cluster.unknownInventoryVenueCount > 0 && isDarkTheme -> "#FBBF24"
-                cluster.unknownInventoryVenueCount > 0 -> "#9A5B00"
-                isDarkTheme -> "#F1EFEA"
-                else -> "#12151C"
-            }
+        val palette = resolveClusterPalette(cluster, selected, isDarkTheme)
         return buildJsonObject {
             put("kind", "cluster")
             put("id", cluster.id)
@@ -327,11 +375,11 @@ object VenueMarkersGeoJsonBuilder {
             put("selected", selected)
             put("radius", baseRadius)
             put("haloRadius", baseRadius + if (selected) 6.0 else 4.0)
-            put("fillColor", fillColor)
-            put("strokeColor", if (isDarkTheme) "#0E1117" else "#FFFFFF")
+            put("fillColor", palette.fillColor)
+            put("strokeColor", palette.strokeColor)
             put("strokeWidth", if (selected) 3.0 else 2.5)
-            put("haloColor", haloColor)
-            put("textColor", textColor)
+            put("haloColor", palette.haloColor)
+            put("textColor", palette.textColor)
             put("textSize", if (cluster.totalCabinets >= 100) 13.0 else 12.0)
         }
     }
@@ -347,33 +395,7 @@ object VenueMarkersGeoJsonBuilder {
                 (venue.cabinetCount ?: 0) >= 20 -> 16.0
                 else -> 14.0
             }
-        val fillColor =
-            when {
-                selected && isDarkTheme -> "#4D88FF"
-                selected -> "#1756D6"
-                venue.inventoryStatus == InventoryStatus.UNKNOWN && isDarkTheme -> "#3F4C63"
-                venue.inventoryStatus == InventoryStatus.UNKNOWN -> "#636978"
-                venue.inventoryStatus == InventoryStatus.ZERO_CONFIRMED && isDarkTheme -> "#1F2633"
-                venue.inventoryStatus == InventoryStatus.ZERO_CONFIRMED -> "#FFFFFF"
-                isDarkTheme -> "#E0462E"
-                else -> "#D9361F"
-            }
-        val strokeColor =
-            when {
-                selected && isDarkTheme -> "#FFFFFF"
-                selected -> "#12151C"
-                venue.inventoryStatus == InventoryStatus.ZERO_CONFIRMED && isDarkTheme -> "#34D399"
-                venue.inventoryStatus == InventoryStatus.ZERO_CONFIRMED -> "#0C7A4D"
-                isDarkTheme -> "#0E1117"
-                else -> "#FFFFFF"
-            }
-        val textColor =
-            when {
-                selected -> "#FFFFFF"
-                venue.inventoryStatus == InventoryStatus.ZERO_CONFIRMED && isDarkTheme -> "#F1EFEA"
-                venue.inventoryStatus == InventoryStatus.ZERO_CONFIRMED -> "#12151C"
-                else -> "#FFFFFF"
-            }
+        val palette = resolveVenuePalette(venue.inventoryStatus, selected, isDarkTheme)
         return buildJsonObject {
             put("kind", "venue")
             put("id", venue.id)
@@ -386,10 +408,10 @@ object VenueMarkersGeoJsonBuilder {
             put("selected", selected)
             put("radius", radius)
             put("warningRadius", if (selected) 21.0 else 18.0)
-            put("fillColor", fillColor)
-            put("strokeColor", strokeColor)
+            put("fillColor", palette.fillColor)
+            put("strokeColor", palette.strokeColor)
             put("strokeWidth", if (selected) 3.0 else 2.5)
-            put("textColor", textColor)
+            put("textColor", palette.textColor)
             put("textSize", 11.5)
         }
     }

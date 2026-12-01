@@ -293,60 +293,66 @@ object CabinetClusterEngine {
         val matchedWorking = matchingGames.sumOf { max(0, it.workingCount) }
 
         return evaluateCabinetInclusion(
-            hasSelectedGames = selectedGames.isNotEmpty(),
-            workingOnly = workingOnly,
-            minCabinets = minCabinets,
-            baseStatus = baseStatus,
-            matchedPhysical = matchedPhysical,
-            matchedWorking = matchedWorking,
+            InclusionInput(
+                hasSelectedGames = selectedGames.isNotEmpty(),
+                workingOnly = workingOnly,
+                minCabinets = minCabinets,
+                baseStatus = baseStatus,
+                matchedPhysical = matchedPhysical,
+                matchedWorking = matchedWorking,
+            ),
         )
     }
 
-    private fun evaluateCabinetInclusion(
-        hasSelectedGames: Boolean,
-        workingOnly: Boolean,
-        minCabinets: Int,
-        baseStatus: InventoryStatus,
-        matchedPhysical: Int,
-        matchedWorking: Int,
-    ): EffectiveCabinetResult {
-        if (hasSelectedGames) {
-            val activeCount = if (workingOnly) matchedWorking else matchedPhysical
-            val ok = activeCount > 0 && activeCount >= minCabinets
-            return EffectiveCabinetResult(
-                included = ok,
-                effectiveCount = if (ok) activeCount else 0,
-                workingCount = if (ok) matchedWorking else 0,
-                inventoryStatus = if (ok) InventoryStatus.CONFIRMED else baseStatus,
-            )
+    private data class InclusionInput(
+        val hasSelectedGames: Boolean,
+        val workingOnly: Boolean,
+        val minCabinets: Int,
+        val baseStatus: InventoryStatus,
+        val matchedPhysical: Int,
+        val matchedWorking: Int,
+    )
+
+    private fun evaluateCabinetInclusion(ctx: InclusionInput): EffectiveCabinetResult =
+        when {
+            ctx.hasSelectedGames -> evaluateGameFilteredInclusion(ctx)
+            ctx.workingOnly -> evaluateWorkingOnlyInclusion(ctx)
+            ctx.baseStatus == InventoryStatus.UNKNOWN ->
+                EffectiveCabinetResult(
+                    included = ctx.minCabinets == 0,
+                    effectiveCount = null,
+                    workingCount = 0,
+                    inventoryStatus = InventoryStatus.UNKNOWN,
+                )
+            else -> {
+                val ok = ctx.matchedPhysical >= ctx.minCabinets
+                EffectiveCabinetResult(
+                    included = ok,
+                    effectiveCount = if (ok) ctx.matchedPhysical else 0,
+                    workingCount = if (ok) ctx.matchedWorking else 0,
+                    inventoryStatus = ctx.baseStatus,
+                )
+            }
         }
 
-        if (workingOnly) {
-            val ok = matchedWorking > 0 && matchedWorking >= minCabinets
-            return EffectiveCabinetResult(
-                included = ok,
-                effectiveCount = if (ok) matchedWorking else 0,
-                workingCount = if (ok) matchedWorking else 0,
-                inventoryStatus = if (ok) InventoryStatus.CONFIRMED else baseStatus,
-            )
-        }
-
-        if (baseStatus == InventoryStatus.UNKNOWN) {
-            val ok = minCabinets == 0
-            return EffectiveCabinetResult(
-                included = ok,
-                effectiveCount = null,
-                workingCount = 0,
-                inventoryStatus = InventoryStatus.UNKNOWN,
-            )
-        }
-
-        val ok = matchedPhysical >= minCabinets
+    private fun evaluateGameFilteredInclusion(ctx: InclusionInput): EffectiveCabinetResult {
+        val activeCount = if (ctx.workingOnly) ctx.matchedWorking else ctx.matchedPhysical
+        val ok = activeCount > 0 && activeCount >= ctx.minCabinets
         return EffectiveCabinetResult(
             included = ok,
-            effectiveCount = if (ok) matchedPhysical else 0,
-            workingCount = if (ok) matchedWorking else 0,
-            inventoryStatus = baseStatus,
+            effectiveCount = if (ok) activeCount else 0,
+            workingCount = if (ok) ctx.matchedWorking else 0,
+            inventoryStatus = if (ok) InventoryStatus.CONFIRMED else ctx.baseStatus,
+        )
+    }
+
+    private fun evaluateWorkingOnlyInclusion(ctx: InclusionInput): EffectiveCabinetResult {
+        val ok = ctx.matchedWorking > 0 && ctx.matchedWorking >= ctx.minCabinets
+        return EffectiveCabinetResult(
+            included = ok,
+            effectiveCount = if (ok) ctx.matchedWorking else 0,
+            workingCount = if (ok) ctx.matchedWorking else 0,
+            inventoryStatus = if (ok) InventoryStatus.CONFIRMED else ctx.baseStatus,
         )
     }
 
@@ -397,34 +403,37 @@ object CabinetClusterEngine {
         input: ClusterInput,
         effectiveZoom: Double,
     ): Pair<List<ProjectedEntry>, Double> {
-        var worldSize = MERCATOR_TILE_SIZE * 2.0.pow(effectiveZoom)
+        val worldSize = MERCATOR_TILE_SIZE * 2.0.pow(effectiveZoom)
         val qualifying =
-            buildList {
-                for (venue in input.venues) {
-                    if (!venue.lat.isFinite() || !venue.lng.isFinite()) continue
-                    if (venue.lat < -90.0 || venue.lat > 90.0) continue
-                    val evaluated = computeEffectiveCabinetCount(venue, input.filter)
-                    if (!evaluated.included) continue
-
-                    val normLat = venue.lat.coerceIn(-90.0, 90.0)
-                    val normLng = normalizeLongitude(venue.lng)
-                    val projected = projectWebMercator(normLat, normLng, effectiveZoom)
-                    worldSize = projected.worldSize
-                    add(
-                        ProjectedEntry(
-                            venue = venue,
-                            normLat = normLat,
-                            normLng = normLng,
-                            x = projected.x,
-                            y = projected.y,
-                            effectiveCount = evaluated.effectiveCount,
-                            workingCount = evaluated.workingCount,
-                            inventoryStatus = evaluated.inventoryStatus,
-                        ),
-                    )
-                }
-            }.sortedWith { a, b -> a.venue.id.compareTo(b.venue.id) }
+            input.venues
+                .mapNotNull { venue -> projectVenueIfQualifying(venue, input.filter, effectiveZoom) }
+                .sortedWith { a, b -> a.venue.id.compareTo(b.venue.id) }
         return qualifying to worldSize
+    }
+
+    private fun projectVenueIfQualifying(
+        venue: VenueSummary,
+        filter: ClusterFilterOptions?,
+        effectiveZoom: Double,
+    ): ProjectedEntry? {
+        val validCoords = venue.lat.isFinite() && venue.lng.isFinite() && venue.lat in -90.0..90.0
+        if (!validCoords) return null
+        val evaluated = computeEffectiveCabinetCount(venue, filter)
+        if (!evaluated.included) return null
+
+        val normLat = venue.lat.coerceIn(-90.0, 90.0)
+        val normLng = normalizeLongitude(venue.lng)
+        val projected = projectWebMercator(normLat, normLng, effectiveZoom)
+        return ProjectedEntry(
+            venue = venue,
+            normLat = normLat,
+            normLng = normLng,
+            x = projected.x,
+            y = projected.y,
+            effectiveCount = evaluated.effectiveCount,
+            workingCount = evaluated.workingCount,
+            inventoryStatus = evaluated.inventoryStatus,
+        )
     }
 
     private fun tallyClusterTotals(qualifying: List<ProjectedEntry>): Pair<Int, Int> {
@@ -448,34 +457,8 @@ object CabinetClusterEngine {
     ): List<InternalCluster> {
         val clusters = mutableListOf<InternalCluster>()
         for (entry in qualifying) {
-            var bestCluster: InternalCluster? = null
-            var bestDistance = Double.POSITIVE_INFINITY
-
-            for (cluster in clusters) {
-                if (useIndividualMode) {
-                    val distMeters =
-                        haversineDistanceMeters(
-                            entry.normLat,
-                            entry.normLng,
-                            cluster.anchorLat,
-                            cluster.anchorLng,
-                        )
-                    if (distMeters <= COLOCATED_DISTANCE_METERS && distMeters < bestDistance) {
-                        bestDistance = distMeters
-                        bestCluster = cluster
-                    }
-                } else {
-                    val rawDx = abs(entry.x - cluster.anchorX)
-                    val dx = min(rawDx, worldSize - rawDx)
-                    val dy = abs(entry.y - cluster.anchorY)
-                    val distPx = hypot(dx, dy)
-                    if (distPx <= radiusPx && distPx < bestDistance) {
-                        bestDistance = distPx
-                        bestCluster = cluster
-                    }
-                }
-            }
-
+            val bestCluster =
+                findClosestCluster(clusters, entry, useIndividualMode, worldSize, radiusPx)
             if (bestCluster != null) {
                 bestCluster.members.add(entry)
             } else {
@@ -491,6 +474,34 @@ object CabinetClusterEngine {
             }
         }
         return clusters
+    }
+
+    private fun findClosestCluster(
+        clusters: List<InternalCluster>,
+        entry: ProjectedEntry,
+        useIndividualMode: Boolean,
+        worldSize: Double,
+        radiusPx: Double,
+    ): InternalCluster? {
+        var bestCluster: InternalCluster? = null
+        var bestDistance = Double.POSITIVE_INFINITY
+        val maxDistance = if (useIndividualMode) COLOCATED_DISTANCE_METERS else radiusPx
+
+        for (cluster in clusters) {
+            val dist =
+                if (useIndividualMode) {
+                    haversineDistanceMeters(entry.normLat, entry.normLng, cluster.anchorLat, cluster.anchorLng)
+                } else {
+                    val rawDx = abs(entry.x - cluster.anchorX)
+                    val dx = min(rawDx, worldSize - rawDx)
+                    hypot(dx, abs(entry.y - cluster.anchorY))
+                }
+            if (dist <= maxDistance && dist < bestDistance) {
+                bestDistance = dist
+                bestCluster = cluster
+            }
+        }
+        return bestCluster
     }
 
     private fun materializeMarker(
@@ -572,37 +583,12 @@ object CabinetClusterEngine {
         }
 
         val meanLat = latSum / members.size
-        val crossesAntimeridian = rawMaxLng - rawMinLng > 180.0
-
-        val meanLng: Double
-        val minLng: Double
-        val maxLng: Double
-
-        if (crossesAntimeridian) {
-            var sinSum = 0.0
-            var cosSum = 0.0
-            var westOfDateLineMin = Double.POSITIVE_INFINITY
-            var eastOfDateLineMax = Double.NEGATIVE_INFINITY
-
-            for (m in members) {
-                val rad = (m.normLng * PI) / 180.0
-                sinSum += sin(rad)
-                cosSum += cos(rad)
-                if (m.normLng >= 0.0) {
-                    if (m.normLng < westOfDateLineMin) westOfDateLineMin = m.normLng
-                } else if (m.normLng > eastOfDateLineMax) {
-                    eastOfDateLineMax = m.normLng
-                }
+        val (meanLng, minLng, maxLng) =
+            if (rawMaxLng - rawMinLng > 180.0) {
+                computeAntimeridianLngStats(members, rawMinLng, rawMaxLng)
+            } else {
+                Triple(members.sumOf { it.normLng } / members.size, rawMinLng, rawMaxLng)
             }
-
-            meanLng = normalizeLongitude((atan2(sinSum, cosSum) * 180.0) / PI)
-            minLng = if (westOfDateLineMin.isFinite()) westOfDateLineMin else rawMinLng
-            maxLng = if (eastOfDateLineMax.isFinite()) eastOfDateLineMax else rawMaxLng
-        } else {
-            meanLng = members.sumOf { it.normLng } / members.size
-            minLng = rawMinLng
-            maxLng = rawMaxLng
-        }
 
         return Triple(
             roundCoord(meanLat),
@@ -614,6 +600,33 @@ object CabinetClusterEngine {
                 maxLng = roundCoord(maxLng),
             ),
         )
+    }
+
+    private fun computeAntimeridianLngStats(
+        members: List<ProjectedEntry>,
+        rawMinLng: Double,
+        rawMaxLng: Double,
+    ): Triple<Double, Double, Double> {
+        var sinSum = 0.0
+        var cosSum = 0.0
+        var westOfDateLineMin = Double.POSITIVE_INFINITY
+        var eastOfDateLineMax = Double.NEGATIVE_INFINITY
+
+        for (m in members) {
+            val rad = (m.normLng * PI) / 180.0
+            sinSum += sin(rad)
+            cosSum += cos(rad)
+            if (m.normLng >= 0.0) {
+                westOfDateLineMin = min(westOfDateLineMin, m.normLng)
+            } else {
+                eastOfDateLineMax = max(eastOfDateLineMax, m.normLng)
+            }
+        }
+
+        val meanLng = normalizeLongitude((atan2(sinSum, cosSum) * 180.0) / PI)
+        val minLng = if (westOfDateLineMin.isFinite()) westOfDateLineMin else rawMinLng
+        val maxLng = if (eastOfDateLineMax.isFinite()) eastOfDateLineMax else rawMaxLng
+        return Triple(meanLng, minLng, maxLng)
     }
 
     private data class ProjectedEntry(

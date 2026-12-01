@@ -44,7 +44,6 @@ fun RhyviaAdaptiveShell(
     lastAuthCallback: AuthCallbackResult,
     modifier: Modifier = Modifier,
     catalogViewModel: CatalogViewModel = hiltViewModel(),
-    venueDiscoveryViewModel: VenueDiscoveryViewModel = hiltViewModel(),
 ) {
     var selected by rememberSaveable { mutableStateOf(TopLevelDestination.MAP) }
 
@@ -65,7 +64,6 @@ fun RhyviaAdaptiveShell(
             RhyviaDestinationContent(
                 selected = selected,
                 catalogViewModel = catalogViewModel,
-                venueDiscoveryViewModel = venueDiscoveryViewModel,
                 environmentName = environmentName,
                 webOrigin = webOrigin,
                 lastAuthCallback = lastAuthCallback,
@@ -81,7 +79,6 @@ fun RhyviaAdaptiveShell(
 private fun RhyviaDestinationContent(
     selected: TopLevelDestination,
     catalogViewModel: CatalogViewModel,
-    venueDiscoveryViewModel: VenueDiscoveryViewModel,
     environmentName: String,
     webOrigin: String,
     lastAuthCallback: AuthCallbackResult,
@@ -89,14 +86,11 @@ private fun RhyviaDestinationContent(
     modifier: Modifier = Modifier,
 ) {
     val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
-    val venueState by venueDiscoveryViewModel.uiState.collectAsStateWithLifecycle()
 
     when (selected) {
         TopLevelDestination.MAP ->
-            VenueDiscoveryScreen(
-                state = venueState,
+            VenueDiscoveryRoute(
                 games = catalogState.allGames,
-                callbacks = rememberVenueCallbacks(venueDiscoveryViewModel),
                 modifier = modifier,
             )
         TopLevelDestination.GAMES ->
@@ -129,6 +123,21 @@ private fun RhyviaDestinationContent(
                 modifier = modifier,
             )
     }
+}
+
+@Composable
+private fun VenueDiscoveryRoute(
+    games: List<app.rhyvia.android.core.model.Game>,
+    modifier: Modifier = Modifier,
+    venueDiscoveryViewModel: VenueDiscoveryViewModel = hiltViewModel(),
+) {
+    val venueState by venueDiscoveryViewModel.uiState.collectAsStateWithLifecycle()
+    VenueDiscoveryScreen(
+        state = venueState,
+        games = games,
+        callbacks = rememberVenueCallbacks(venueDiscoveryViewModel),
+        modifier = modifier,
+    )
 }
 
 private fun rememberVenueCallbacks(viewModel: VenueDiscoveryViewModel): VenueDiscoveryCallbacks =

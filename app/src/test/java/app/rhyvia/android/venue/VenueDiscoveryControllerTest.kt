@@ -241,52 +241,51 @@ class VenueDiscoveryControllerTest {
             assertThat(controller.uiState.value.rawVenues.map { it.slug }).containsExactly("round1-shibuya")
         }
 
+    private fun sampleDetailResponse(slug: String): PublicVenueDetailResponse =
+        PublicVenueDetailResponse(
+            venue =
+                PublicVenueDetail(
+                    id = tokyoVenues[0].id,
+                    slug = slug,
+                    name = "Round1 Shibuya",
+                    address = "1-12-10 Udagawacho",
+                    city = "Tokyo",
+                    countryCode = "JP",
+                    lat = 35.6619,
+                    lng = 139.6987,
+                    hoursText = "Daily 10:00-23:50",
+                    status = VenueStatus.ACTIVE,
+                    isVerified = true,
+                    verifiedAt = "2026-10-15T09:30:00Z",
+                    lastInventoryConfirmedAt = "2026-11-28T14:20:00Z",
+                    totalCabinetCount = 12,
+                    workingCabinetCount = 12,
+                    inventoryStatus = InventoryStatus.CONFIRMED,
+                    openReportsCount = 0,
+                    openHighSeverityReportsCount = 0,
+                    updatedAt = "2026-11-28T14:20:00Z",
+                ),
+            cabinets =
+                listOf(
+                    PublicVenueCabinet(
+                        id = "c1",
+                        label = "maimai #1",
+                        paymentType = PaymentType.BOTH,
+                        condition = CabinetCondition.WORKING,
+                        isWorking = true,
+                    ),
+                ),
+        )
+
     @Test
-    fun `handles Locate Me, permission denial, 429 stale fallback, truncation, unconfigured, and detail`() =
+    fun `handles Locate Me, venue detail loading, and permission denial`() =
         runTest {
             val repo = FakeVenueRepository()
             repo.nearbyHandler = {
                 VenueListLoadResult.Live(listOf(tokyoVenues[0]), totalInBounds = null, truncated = false, 1_000L, 30)
             }
             repo.detailHandler = { slug, _ ->
-                VenueDetailLoadResult.Live(
-                    detail =
-                        PublicVenueDetailResponse(
-                            venue =
-                                PublicVenueDetail(
-                                    id = tokyoVenues[0].id,
-                                    slug = slug,
-                                    name = "Round1 Shibuya",
-                                    address = "1-12-10 Udagawacho",
-                                    city = "Tokyo",
-                                    countryCode = "JP",
-                                    lat = 35.6619,
-                                    lng = 139.6987,
-                                    hoursText = "Daily 10:00-23:50",
-                                    status = VenueStatus.ACTIVE,
-                                    isVerified = true,
-                                    verifiedAt = "2026-10-15T09:30:00Z",
-                                    lastInventoryConfirmedAt = "2026-11-28T14:20:00Z",
-                                    totalCabinetCount = 12,
-                                    workingCabinetCount = 12,
-                                    inventoryStatus = InventoryStatus.CONFIRMED,
-                                    openReportsCount = 0,
-                                    openHighSeverityReportsCount = 0,
-                                    updatedAt = "2026-11-28T14:20:00Z",
-                                ),
-                            cabinets =
-                                listOf(
-                                    PublicVenueCabinet(
-                                        id = "c1",
-                                        label = "maimai #1",
-                                        paymentType = PaymentType.BOTH,
-                                        condition = CabinetCondition.WORKING,
-                                        isWorking = true,
-                                    ),
-                                ),
-                        ),
-                    fetchedAtEpochMs = 1_500L,
-                )
+                VenueDetailLoadResult.Live(detail = sampleDetailResponse(slug), fetchedAtEpochMs = 1_500L)
             }
             val loc = FakeOneShotLocationProvider()
             val controller = VenueDiscoveryController(repo, loc, this, viewportDebounceMs = 0L)
@@ -297,13 +296,29 @@ class VenueDiscoveryControllerTest {
             assertThat(controller.uiState.value.searchMode).isEqualTo(DiscoverySearchMode.NEARBY)
             assertThat(controller.uiState.value.qualifyingVenues.single().distanceKm).isNotNull()
 
-            // Load venue detail
             controller.openVenueDetail("round1-shibuya")
             advanceUntilIdle()
             val loadedDetail = controller.uiState.value.detailSheetState as VenueDetailSheetState.Loaded
             assertThat(loadedDetail.detail.venue.hoursText).isEqualTo("Daily 10:00-23:50")
 
-            // Rate limit 429 preserves previous venues marked stale
+            loc.result = LocationFixResult.PermissionDenied
+            controller.locateMeOnce()
+            advanceUntilIdle()
+            assertThat(controller.uiState.value.locationNotice).contains("Location permission denied")
+        }
+
+    @Test
+    fun `handles 429 stale fallback, truncated bounds, and unconfigured state`() =
+        runTest {
+            val repo = FakeVenueRepository()
+            repo.nearbyHandler = {
+                VenueListLoadResult.Live(listOf(tokyoVenues[0]), totalInBounds = null, truncated = false, 1_000L, 30)
+            }
+            val controller =
+                VenueDiscoveryController(repo, FakeOneShotLocationProvider(), this, viewportDebounceMs = 0L)
+            controller.locateMeOnce()
+            advanceUntilIdle()
+
             repo.nearbyHandler = {
                 VenueListLoadResult.Failure(
                     AppError(
@@ -321,7 +336,6 @@ class VenueDiscoveryControllerTest {
             assertThat(controller.uiState.value.isStaleData).isTrue()
             assertThat(controller.uiState.value.rawVenues).hasSize(1)
 
-            // Truncated bounds state
             repo.boundsHandler = {
                 VenueListLoadResult.Live(tokyoVenues, totalInBounds = 620, truncated = true, 2_000L, 30)
             }
@@ -330,16 +344,9 @@ class VenueDiscoveryControllerTest {
             assertThat(controller.uiState.value.truncated).isTrue()
             assertThat(controller.uiState.value.clusterOutput.isExhaustive).isFalse()
 
-            // Unconfigured state
             repo.boundsHandler = { VenueListLoadResult.Unconfigured }
             controller.updateStatusFilter(VenueStatusFilter.ALL)
             advanceUntilIdle()
             assertThat(controller.uiState.value.isUnconfigured).isTrue()
-
-            // Permission denial sets clear non-crashing notice
-            loc.result = LocationFixResult.PermissionDenied
-            controller.locateMeOnce()
-            advanceUntilIdle()
-            assertThat(controller.uiState.value.locationNotice).contains("Location permission denied")
         }
 }

@@ -74,6 +74,29 @@ sealed interface VenueDetailSheetState {
     ) : VenueDetailSheetState
 }
 
+data class VenueDiscoveryCallbacks(
+    val onViewportChanged: (MapViewportSnapshot) -> Unit,
+    val onSearchThisArea: () -> Unit,
+    val onRefresh: () -> Unit,
+    val onLocateMe: () -> Unit,
+    val onLocationPermissionDenied: () -> Unit,
+    val onReturnToUserLocation: () -> Unit,
+    val onSetViewMode: (DiscoveryViewMode) -> Unit,
+    val onToggleGame: (String) -> Unit,
+    val onToggleVerifiedOnly: () -> Unit,
+    val onToggleWorkingOnly: () -> Unit,
+    val onUpdateMinCabinets: (Int) -> Unit,
+    val onUpdateStatusFilter: (VenueStatusFilter) -> Unit,
+    val onClearFilters: () -> Unit,
+    val onSelectMarker: (ClusterMarker?) -> Unit,
+    val onSelectVenue: (VenueSummary) -> Unit,
+    val onZoomIntoCluster: (GroupClusterMarker) -> Unit,
+    val onDismissPreview: () -> Unit,
+    val onOpenDetail: (String) -> Unit,
+    val onRetryDetail: (String) -> Unit,
+    val onCloseDetail: () -> Unit,
+)
+
 data class VenueDiscoveryUiState(
     val mapStyles: MapStylesConfig = DefaultVenueRepository.DEFAULT_MAP_STYLES,
     val viewMode: DiscoveryViewMode = DiscoveryViewMode.MAP,

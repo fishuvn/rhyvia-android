@@ -110,14 +110,12 @@ fun CabinetCountBadge(
 @Composable
 fun VenuePreviewSheetCard(
     venue: VenueSummary,
-    filter: ClusterFilterOptions,
+    state: VenueDiscoveryUiState,
     activeGameNames: List<String>,
-    hasUserLocation: Boolean,
-    isStale: Boolean,
-    onOpenDetail: (String) -> Unit,
-    onDismiss: () -> Unit,
+    callbacks: VenueDiscoveryCallbacks,
     modifier: Modifier = Modifier,
 ) {
+    val filter = state.activeFilterOptions
     val evaluated = CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter)
     val badgeLabel = CabinetClusterEngine.formatCabinetBadge(evaluated.effectiveCount, evaluated.inventoryStatus)
     val invDesc = VenueDiscoveryGeometry.describeInventoryStatus(evaluated.inventoryStatus, evaluated.effectiveCount)
@@ -139,12 +137,12 @@ fun VenuePreviewSheetCard(
                 venue = venue,
                 badgeLabel = badgeLabel,
                 inventoryStatus = evaluated.inventoryStatus,
-                onDismiss = onDismiss,
+                onDismiss = callbacks.onDismissPreview,
             )
-            if (isStale) {
+            if (state.isStaleData) {
                 StatusPill(label = "Cached venue summary (stale)", tone = StatusTone.WARNING)
             }
-            VenueStatusBadgesRow(venue, invDesc, hasUserLocation)
+            VenueStatusBadgesRow(venue, invDesc, state.userLocation != null)
             if (activeGameNames.isNotEmpty()) {
                 val scopeLabel = if (filter.workingOnly) "working cabinets" else "cabinets"
                 Text(
@@ -158,7 +156,7 @@ fun VenuePreviewSheetCard(
             }
             VenueFreshnessBlock(verifiedText = verifiedText, confirmedText = confirmedText)
             Button(
-                onClick = { onOpenDetail(venue.slug) },
+                onClick = { callbacks.onOpenDetail(venue.slug) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text("View cabinets & venue details")
@@ -649,10 +647,7 @@ private fun PublicCabinetRow(cab: app.rhyvia.android.core.model.PublicVenueCabin
 fun VenueListPanel(
     state: VenueDiscoveryUiState,
     activeGameNames: List<String>,
-    onSelectVenue: (VenueSummary) -> Unit,
-    onOpenDetail: (String) -> Unit,
-    onClearFilters: () -> Unit,
-    onRetry: () -> Unit,
+    callbacks: VenueDiscoveryCallbacks,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -673,29 +668,12 @@ fun VenueListPanel(
                     CircularProgressIndicator(modifier = Modifier.size(20.dp))
                     Text("Loading nearby arcades...")
                 }
-            state.qualifyingVenues.isEmpty() && state.error != null ->
-                EmptyStateCard(
-                    title = "Unable to load venues",
-                    body = state.error.message,
-                    actionLabel = "Retry",
-                    onAction = onRetry,
+            state.qualifyingVenues.isEmpty() ->
+                VenueEmptyListState(
+                    state = state,
+                    activeGameNames = activeGameNames,
+                    callbacks = callbacks,
                 )
-            state.qualifyingVenues.isEmpty() -> {
-                val title =
-                    if (activeGameNames.isNotEmpty()) {
-                        "No venues matching ${activeGameNames.joinToString(", ")}"
-                    } else if (state.searchMode == DiscoverySearchMode.NEARBY) {
-                        "No nearby venues found"
-                    } else {
-                        "No venues in this area yet"
-                    }
-                EmptyStateCard(
-                    title = title,
-                    body = "Try panning the map or clearing active game and cabinet filters.",
-                    actionLabel = if (state.hasActiveFilters) "Clear filters" else null,
-                    onAction = if (state.hasActiveFilters) onClearFilters else null,
-                )
-            }
             else ->
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -704,11 +682,9 @@ fun VenueListPanel(
                     items(state.qualifyingVenues, key = { it.id }) { venue ->
                         VenueListRowCard(
                             venue = venue,
-                            filter = state.activeFilterOptions,
-                            isSelected = state.selectedVenueId == venue.id,
-                            hasUserLocation = state.userLocation != null,
-                            onSelect = { onSelectVenue(venue) },
-                            onOpenDetail = { onOpenDetail(venue.slug) },
+                            state = state,
+                            onSelect = { callbacks.onSelectVenue(venue) },
+                            onOpenDetail = { callbacks.onOpenDetail(venue.slug) },
                         )
                     }
                 }
@@ -717,17 +693,42 @@ fun VenueListPanel(
 }
 
 @Composable
+private fun VenueEmptyListState(
+    state: VenueDiscoveryUiState,
+    activeGameNames: List<String>,
+    callbacks: VenueDiscoveryCallbacks,
+) {
+    if (state.error != null) {
+        EmptyStateCard(
+            title = "Unable to load venues",
+            body = state.error.message,
+            actionLabel = "Retry",
+            onAction = callbacks.onRefresh,
+        )
+        return
+    }
+    val title =
+        when {
+            activeGameNames.isNotEmpty() -> "No venues matching ${activeGameNames.joinToString(", ")}"
+            state.searchMode == DiscoverySearchMode.NEARBY -> "No nearby venues found"
+            else -> "No venues in this area yet"
+        }
+    EmptyStateCard(
+        title = title,
+        body = "Try panning the map or clearing active game and cabinet filters.",
+        actionLabel = if (state.hasActiveFilters) "Clear filters" else null,
+        onAction = if (state.hasActiveFilters) callbacks.onClearFilters else null,
+    )
+}
+
+@Composable
 private fun VenueListRowCard(
     venue: VenueSummary,
-    filter: ClusterFilterOptions,
-    isSelected: Boolean,
-    hasUserLocation: Boolean,
+    state: VenueDiscoveryUiState,
     onSelect: () -> Unit,
     onOpenDetail: () -> Unit,
 ) {
-    val eval = CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter)
-    val badge = CabinetClusterEngine.formatCabinetBadge(eval.effectiveCount, eval.inventoryStatus)
-    val invDesc = VenueDiscoveryGeometry.describeInventoryStatus(eval.inventoryStatus, eval.effectiveCount)
+    val isSelected = state.selectedVenueId == venue.id
     val verified = VenueDiscoveryGeometry.formatFreshnessTimestamp(venue.verifiedAt)
     val confirmed = VenueDiscoveryGeometry.formatFreshnessTimestamp(venue.lastInventoryConfirmedAt)
 
@@ -739,61 +740,82 @@ private fun VenueListRowCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                CabinetCountBadge(badgeLabel = badge, inventoryStatus = eval.inventoryStatus, isSelected = isSelected)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = venue.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "${venue.city}, ${venue.countryCode} · ${venue.address}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = invDesc.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                val dist = venue.distanceKm
-                if (hasUserLocation && dist != null && dist.isFinite()) {
-                    Text(
-                        text = VenueDiscoveryGeometry.formatDistanceCompact(dist),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-            }
+            VenueListRowHeader(venue = venue, state = state, isSelected = isSelected)
             if (verified != null || confirmed != null) {
                 VenueFreshnessBlock(verifiedText = verified, confirmedText = confirmed)
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedButton(
-                    onClick = onSelect,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MyLocation,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text("  Focus on map")
-                }
-                Button(
-                    onClick = onOpenDetail,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Text("Details")
-                }
-            }
+            VenueListRowActions(onSelect = onSelect, onOpenDetail = onOpenDetail)
+        }
+    }
+}
+
+@Composable
+private fun VenueListRowHeader(
+    venue: VenueSummary,
+    state: VenueDiscoveryUiState,
+    isSelected: Boolean,
+) {
+    val eval = CabinetClusterEngine.computeEffectiveCabinetCount(venue, state.activeFilterOptions)
+    val badge = CabinetClusterEngine.formatCabinetBadge(eval.effectiveCount, eval.inventoryStatus)
+    val invDesc = VenueDiscoveryGeometry.describeInventoryStatus(eval.inventoryStatus, eval.effectiveCount)
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        CabinetCountBadge(badgeLabel = badge, inventoryStatus = eval.inventoryStatus, isSelected = isSelected)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = venue.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "${venue.city}, ${venue.countryCode} · ${venue.address}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = invDesc.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        val dist = venue.distanceKm
+        if (state.userLocation != null && dist != null && dist.isFinite()) {
+            Text(
+                text = VenueDiscoveryGeometry.formatDistanceCompact(dist),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VenueListRowActions(
+    onSelect: () -> Unit,
+    onOpenDetail: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedButton(
+            onClick = onSelect,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MyLocation,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Text("  Focus on map")
+        }
+        Button(
+            onClick = onOpenDetail,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+            Text("Details")
         }
     }
 }

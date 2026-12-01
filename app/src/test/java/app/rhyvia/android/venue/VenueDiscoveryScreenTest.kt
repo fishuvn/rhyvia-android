@@ -104,34 +104,36 @@ class VenueDiscoveryScreenTest {
             onCloseDetail = {},
         )
 
-    @Test
-    fun `renders colocated cluster preview, switches to unknown venue preview, and displays banners`() {
+    private fun buildTruncatedClusterState(): VenueDiscoveryUiState {
         val output =
             CabinetClusterEngine.clusterVenues(
                 ClusterInput(venues = sampleVenues, zoom = 15.0, totalInBounds = 620, truncated = true),
             )
         val cluster = output.markers.single() as GroupClusterMarker
+        return VenueDiscoveryUiState(
+            rawVenues = sampleVenues,
+            qualifyingVenues = sampleVenues,
+            clusterOutput = output,
+            totalInBounds = 620,
+            truncated = true,
+            areaDirty = true,
+            isStaleData = true,
+            error =
+                AppError(
+                    code = CanonicalErrorCode.RATE_LIMITED,
+                    message = "Rate limit exceeded",
+                    retryable = true,
+                    retryAfterSeconds = 15,
+                ),
+            selectedClusterId = cluster.id,
+        )
+    }
+
+    @Test
+    fun `renders colocated cluster preview, switches to unknown venue preview, and displays banners`() {
         var toggledGame: String? = null
         var searchAreaTapped = false
-        var uiState by mutableStateOf(
-            VenueDiscoveryUiState(
-                rawVenues = sampleVenues,
-                qualifyingVenues = sampleVenues,
-                clusterOutput = output,
-                totalInBounds = 620,
-                truncated = true,
-                areaDirty = true,
-                isStaleData = true,
-                error =
-                    AppError(
-                        code = CanonicalErrorCode.RATE_LIMITED,
-                        message = "Rate limit exceeded",
-                        retryable = true,
-                        retryAfterSeconds = 15,
-                    ),
-                selectedClusterId = cluster.id,
-            ),
-        )
+        var uiState by mutableStateOf(buildTruncatedClusterState())
 
         composeRule.setContent {
             RhyviaTheme {
@@ -152,28 +154,23 @@ class VenueDiscoveryScreenTest {
             }
         }
 
-        // Top summary + banners + Search This Area
         composeRule.onNodeWithText("6 cabs · 2 venues · 1 unknown").assertIsDisplayed()
         composeRule.onNodeWithText("Search this area", substring = true).performClick()
         assertThat(searchAreaTapped).isTrue()
         composeRule.onNodeWithText("Rate limit reached (429). Retry in 15s.").assertIsDisplayed()
 
-        // Colocated cluster preview displays cabinet sum separated from venue count + unknown badge
         composeRule.onNodeWithText("6 cabinets").assertIsDisplayed()
         composeRule.onNodeWithText("2 venues · 1 unconfirmed").assertIsDisplayed()
         composeRule.onNodeWithText("Co-located venues").assertIsDisplayed()
 
-        // Filter chip interaction
         composeRule.onNodeWithText("maimai").performClick()
         assertThat(toggledGame).isEqualTo("maimai-dx")
 
-        // Pick unknown-inventory member from colocated cluster -> VenuePreviewCard shows '?' (never '0')
         composeRule.onNodeWithText("AEON Arcade 4F").performClick()
         composeRule.onNodeWithContentDescription("Inventory unconfirmed").assertIsDisplayed()
         composeRule.onNodeWithText("Moderator verified").assertIsDisplayed()
         composeRule.onNodeWithText("Inventory confirmed").assertIsDisplayed()
 
-        // Switch to synchronized List view
         composeRule.onNodeWithText("List", substring = true).performClick()
         composeRule.onNodeWithText("AEON Arcade 3F").assertIsDisplayed()
         composeRule.onNodeWithText("AEON Arcade 4F").assertIsDisplayed()

@@ -121,7 +121,7 @@ class AndroidOneShotLocationProvider
                                 cont.resume(locationToResult(resolved))
                             }
                         }
-                    } catch (e: SecurityException) {
+                    } catch (_: SecurityException) {
                         if (cont.isActive) cont.resume(LocationFixResult.PermissionDenied)
                     } catch (e: IllegalArgumentException) {
                         if (cont.isActive) {

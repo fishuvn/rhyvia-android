@@ -123,7 +123,7 @@ class VenueApiClientTest {
         }
 
     @Test
-    fun `respects 429 Retry-After without blind retry, retries transient 503 once, and propagates cancellation`() =
+    fun `respects 429 Retry-After without blind retry and retries transient 503 once`() =
         runTest {
             var rateLimitHits = 0
             val engine429 =
@@ -171,11 +171,12 @@ class VenueApiClientTest {
                 )
             assertThat(transientHits).isEqualTo(2)
             assertThat(recovered).isInstanceOf(ApiOutcome.Success::class.java)
+        }
 
-            val cancelEngine =
-                MockEngine {
-                    throw CancellationException("viewport superseded")
-                }
+    @Test
+    fun `propagates CancellationException without swallowing`() =
+        runTest {
+            val cancelEngine = MockEngine { throw CancellationException("viewport superseded") }
             val cancelClient = VenueApiClient(HttpClient(cancelEngine), env, "0.1.0-m3", retryDelayMs = 0L)
             var cancelled = false
             try {

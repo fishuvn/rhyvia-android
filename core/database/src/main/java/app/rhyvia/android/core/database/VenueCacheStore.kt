@@ -115,19 +115,10 @@ class RoomVenueCacheStore(
                 minCabinets = normalized.minCabinets,
                 status = normalized.status.wireValue,
             )
-        val rows = dao.getAllViewportVenues()
-        val matched = mutableListOf<Pair<VenueSummary, Long>>()
-
-        for (row in rows) {
-            if (!VenueDiscoveryGeometry.containsPoint(normalized.bounds, row.lat, row.lng)) continue
-            val venue =
-                runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
-                    ?: continue
-            if (!matchesKeyword(venue, normalized.query)) continue
-            if (normalized.status.wireValue == null && venue.status.wireValue == "permanently_closed") continue
-            if (!CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter).included) continue
-            matched.add(venue to row.fetchedAtEpochMs)
-        }
+        val matched =
+            dao.getAllViewportVenues().mapNotNull { row ->
+                decodeViewportMatch(row, normalized, filter)
+            }
 
         val limited =
             matched
@@ -163,20 +154,10 @@ class RoomVenueCacheStore(
                 minCabinets = normalized.minCabinets,
                 status = normalized.status.wireValue,
             )
-        val rows = dao.getAllViewportVenues()
-        val matched = mutableListOf<Pair<VenueSummary, Long>>()
-
-        for (row in rows) {
-            val distanceKm =
-                VenueDiscoveryGeometry.haversineDistanceKm(normalized.lat, normalized.lng, row.lat, row.lng)
-            if (distanceKm > normalized.radiusKm) continue
-            val venue =
-                runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
-                    ?: continue
-            if (!matchesKeyword(venue, normalized.query)) continue
-            if (!CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter).included) continue
-            matched.add(venue.copy(distanceKm = distanceKm) to row.fetchedAtEpochMs)
-        }
+        val matched =
+            dao.getAllViewportVenues().mapNotNull { row ->
+                decodeNearbyMatch(row, normalized, filter)
+            }
 
         val sorted =
             matched
@@ -246,6 +227,39 @@ class RoomVenueCacheStore(
     override suspend fun countRecentVenueDetails(): Int = dao.countRecentVenues()
 
     override suspend fun countViewportVenues(): Int = dao.countViewportVenues()
+
+    private fun decodeViewportMatch(
+        row: CachedViewportVenueEntity,
+        query: VenueBoundsQuery,
+        filter: ClusterFilterOptions,
+    ): Pair<VenueSummary, Long>? {
+        if (!VenueDiscoveryGeometry.containsPoint(query.bounds, row.lat, row.lng)) return null
+        val venue =
+            runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
+                ?: return null
+        val excludedClosed = query.status.wireValue == null && venue.status.wireValue == "permanently_closed"
+        val included =
+            !excludedClosed &&
+                matchesKeyword(venue, query.query) &&
+                CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter).included
+        return if (included) venue to row.fetchedAtEpochMs else null
+    }
+
+    private fun decodeNearbyMatch(
+        row: CachedViewportVenueEntity,
+        query: VenueNearbyQuery,
+        filter: ClusterFilterOptions,
+    ): Pair<VenueSummary, Long>? {
+        val distanceKm = VenueDiscoveryGeometry.haversineDistanceKm(query.lat, query.lng, row.lat, row.lng)
+        if (distanceKm > query.radiusKm) return null
+        val venue =
+            runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
+                ?: return null
+        val included =
+            matchesKeyword(venue, query.query) &&
+                CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter).included
+        return if (included) venue.copy(distanceKm = distanceKm) to row.fetchedAtEpochMs else null
+    }
 
     private fun matchesKeyword(
         venue: VenueSummary,

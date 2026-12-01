@@ -44,34 +44,8 @@ import androidx.compose.ui.unit.dp
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.CanonicalErrorCode
-import app.rhyvia.android.core.model.ClusterMarker
 import app.rhyvia.android.core.model.Game
-import app.rhyvia.android.core.model.GroupClusterMarker
 import app.rhyvia.android.core.model.VenueStatusFilter
-import app.rhyvia.android.core.model.VenueSummary
-
-data class VenueDiscoveryCallbacks(
-    val onViewportChanged: (MapViewportSnapshot) -> Unit,
-    val onSearchThisArea: () -> Unit,
-    val onRefresh: () -> Unit,
-    val onLocateMe: () -> Unit,
-    val onLocationPermissionDenied: () -> Unit,
-    val onReturnToUserLocation: () -> Unit,
-    val onSetViewMode: (DiscoveryViewMode) -> Unit,
-    val onToggleGame: (String) -> Unit,
-    val onToggleVerifiedOnly: () -> Unit,
-    val onToggleWorkingOnly: () -> Unit,
-    val onUpdateMinCabinets: (Int) -> Unit,
-    val onUpdateStatusFilter: (VenueStatusFilter) -> Unit,
-    val onClearFilters: () -> Unit,
-    val onSelectMarker: (ClusterMarker?) -> Unit,
-    val onSelectVenue: (VenueSummary) -> Unit,
-    val onZoomIntoCluster: (GroupClusterMarker) -> Unit,
-    val onDismissPreview: () -> Unit,
-    val onOpenDetail: (String) -> Unit,
-    val onRetryDetail: (String) -> Unit,
-    val onCloseDetail: () -> Unit,
-)
 
 private val MIN_CABINET_CHOICES = listOf(0, 2, 5, 10)
 
@@ -94,18 +68,7 @@ fun VenueDiscoveryScreen(
         )
     },
 ) {
-    val permissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-            val granted =
-                grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                    grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            if (granted) {
-                callbacks.onLocateMe()
-            } else {
-                callbacks.onLocationPermissionDenied()
-            }
-        }
-
+    val permissionLauncher = rememberLocationPermissionLauncher(callbacks)
     val gameNameMap = games.associate { it.slug.lowercase() to it.shortName }
     val activeGameNames = state.selectedGameSlugs.map { slug -> gameNameMap[slug.lowercase()] ?: slug }
 
@@ -127,38 +90,15 @@ fun VenueDiscoveryScreen(
             },
             onRefresh = callbacks.onRefresh,
         )
-
-        VenueFilterStrip(
+        VenueFilterStrip(state = state, games = games, callbacks = callbacks)
+        VenueStatusBanners(state = state, onRetry = callbacks.onRefresh)
+        VenueDiscoveryBody(
             state = state,
-            games = games,
+            activeGameNames = activeGameNames,
             callbacks = callbacks,
+            mapContent = mapContent,
+            modifier = Modifier.weight(1f),
         )
-
-        VenueStatusBanners(
-            state = state,
-            onRetry = callbacks.onRefresh,
-        )
-
-        if (state.viewMode == DiscoveryViewMode.LIST) {
-            VenueListPanel(
-                state = state,
-                activeGameNames = activeGameNames,
-                onSelectVenue = callbacks.onSelectVenue,
-                onOpenDetail = callbacks.onOpenDetail,
-                onClearFilters = callbacks.onClearFilters,
-                onRetry = callbacks.onRefresh,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            VenueMapContentRegion(
-                state = state,
-                activeGameNames = activeGameNames,
-                callbacks = callbacks,
-                mapContent = mapContent,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
         if (state.detailSheetState !is VenueDetailSheetState.Closed) {
             VenueDetailPanel(
                 state = state.detailSheetState,
@@ -167,6 +107,45 @@ fun VenueDiscoveryScreen(
                 modifier = Modifier.padding(12.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun rememberLocationPermissionLauncher(callbacks: VenueDiscoveryCallbacks) =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val granted =
+            grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            callbacks.onLocateMe()
+        } else {
+            callbacks.onLocationPermissionDenied()
+        }
+    }
+
+@Composable
+private fun VenueDiscoveryBody(
+    state: VenueDiscoveryUiState,
+    activeGameNames: List<String>,
+    callbacks: VenueDiscoveryCallbacks,
+    mapContent: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.viewMode == DiscoveryViewMode.LIST) {
+        VenueListPanel(
+            state = state,
+            activeGameNames = activeGameNames,
+            callbacks = callbacks,
+            modifier = modifier,
+        )
+    } else {
+        VenueMapContentRegion(
+            state = state,
+            activeGameNames = activeGameNames,
+            callbacks = callbacks,
+            mapContent = mapContent,
+            modifier = modifier,
+        )
     }
 }
 
@@ -207,38 +186,53 @@ private fun VenueDiscoveryTopBar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onLocateClick,
-                    enabled = !state.isLocating,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    if (state.isLocating) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                    } else {
-                        Icon(imageVector = Icons.Outlined.MyLocation, contentDescription = "Locate Me")
-                    }
-                }
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !state.isLoading && !state.isUnconfigured,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(imageVector = Icons.Outlined.Refresh, contentDescription = "Refresh venues")
-                }
-                OutlinedButton(
-                    onClick = onToggleViewMode,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    val isMap = state.viewMode == DiscoveryViewMode.MAP
-                    Icon(
-                        imageVector = if (isMap) Icons.AutoMirrored.Outlined.List else Icons.Outlined.Map,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(if (isMap) " List" else " Map")
-                }
+            VenueTopBarActions(
+                state = state,
+                onLocateClick = onLocateClick,
+                onRefresh = onRefresh,
+                onToggleViewMode = onToggleViewMode,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VenueTopBarActions(
+    state: VenueDiscoveryUiState,
+    onLocateClick: () -> Unit,
+    onRefresh: () -> Unit,
+    onToggleViewMode: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = onLocateClick,
+            enabled = !state.isLocating,
+            modifier = Modifier.size(48.dp),
+        ) {
+            if (state.isLocating) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+            } else {
+                Icon(imageVector = Icons.Outlined.MyLocation, contentDescription = "Locate Me")
             }
+        }
+        IconButton(
+            onClick = onRefresh,
+            enabled = !state.isLoading && !state.isUnconfigured,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(imageVector = Icons.Outlined.Refresh, contentDescription = "Refresh venues")
+        }
+        OutlinedButton(
+            onClick = onToggleViewMode,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            val isMap = state.viewMode == DiscoveryViewMode.MAP
+            Icon(
+                imageVector = if (isMap) Icons.AutoMirrored.Outlined.List else Icons.Outlined.Map,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(if (isMap) " List" else " Map")
         }
     }
 }
@@ -415,78 +409,106 @@ private fun VenueMapContentRegion(
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         mapContent(Modifier.fillMaxSize())
-
-        // Top floating Search This Area + loading indicator
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        VenueMapTopOverlay(
+            state = state,
+            onSearchThisArea = callbacks.onSearchThisArea,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-        ) {
-            if (state.areaDirty && !state.isUnconfigured) {
-                Button(
-                    onClick = callbacks.onSearchThisArea,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text("  Search this area")
-                }
-            }
-            if (state.isLoading) {
-                StatusPill(label = "Updating venues...", tone = StatusTone.HEALTHY)
-            }
-        }
-
-        // Return-to-user-location action
+        )
         if (state.userLocation != null && state.selectedVenue == null && state.selectedCluster == null) {
-            OutlinedButton(
+            ReturnToLocationButton(
                 onClick = callbacks.onReturnToUserLocation,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(12.dp)
-                        .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Return map to my location" },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            )
+        }
+        VenueActivePreviewHost(
+            state = state,
+            activeGameNames = activeGameNames,
+            callbacks = callbacks,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        )
+    }
+}
+
+@Composable
+private fun VenueMapTopOverlay(
+    state: VenueDiscoveryUiState,
+    onSearchThisArea: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier,
+    ) {
+        if (state.areaDirty && !state.isUnconfigured) {
+            Button(
+                onClick = onSearchThisArea,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.MyLocation,
+                    imageVector = Icons.Outlined.Search,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Text("  My location")
+                Text("  Search this area")
             }
         }
-
-        // Selected Venue or Cluster Preview Card
-        val selectedVenue = state.selectedVenue
-        val selectedCluster = state.selectedCluster
-        if (selectedVenue != null) {
-            VenuePreviewSheetCard(
-                venue = selectedVenue,
-                filter = state.activeFilterOptions,
-                activeGameNames = activeGameNames,
-                hasUserLocation = state.userLocation != null,
-                isStale = state.isStaleData,
-                onOpenDetail = callbacks.onOpenDetail,
-                onDismiss = callbacks.onDismissPreview,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-            )
-        } else if (selectedCluster != null) {
-            ClusterPreviewSheetCard(
-                cluster = selectedCluster,
-                members = state.selectedClusterMembers,
-                filter = state.activeFilterOptions,
-                activeGameNames = activeGameNames,
-                truncated = state.truncated,
-                totalInBounds = state.totalInBounds,
-                onSelectVenue = callbacks.onSelectVenue,
-                onZoomIntoCluster = callbacks.onZoomIntoCluster,
-                onDismiss = callbacks.onDismissPreview,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-            )
+        if (state.isLoading) {
+            StatusPill(label = "Updating venues...", tone = StatusTone.HEALTHY)
         }
+    }
+}
+
+@Composable
+private fun ReturnToLocationButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = "Return map to my location" },
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.MyLocation,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Text("  My location")
+    }
+}
+
+@Composable
+private fun VenueActivePreviewHost(
+    state: VenueDiscoveryUiState,
+    activeGameNames: List<String>,
+    callbacks: VenueDiscoveryCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val selectedVenue = state.selectedVenue
+    val selectedCluster = state.selectedCluster
+    if (selectedVenue != null) {
+        VenuePreviewSheetCard(
+            venue = selectedVenue,
+            state = state,
+            activeGameNames = activeGameNames,
+            callbacks = callbacks,
+            modifier = modifier,
+        )
+    } else if (selectedCluster != null) {
+        ClusterPreviewSheetCard(
+            cluster = selectedCluster,
+            members = state.selectedClusterMembers,
+            filter = state.activeFilterOptions,
+            activeGameNames = activeGameNames,
+            truncated = state.truncated,
+            totalInBounds = state.totalInBounds,
+            onSelectVenue = callbacks.onSelectVenue,
+            onZoomIntoCluster = callbacks.onZoomIntoCluster,
+            onDismiss = callbacks.onDismissPreview,
+            modifier = modifier,
+        )
     }
 }
