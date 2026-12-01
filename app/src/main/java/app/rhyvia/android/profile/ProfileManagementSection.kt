@@ -186,8 +186,9 @@ private fun AccountLifecycleCard(
             }
             HorizontalDivider()
             Text(
-                text = "Deleting your account permanently removes your profile, push tokens, and uploaded media. " +
-                    "Public forum posts and venue history remain attributed to Deleted User.",
+                text =
+                    "Deleting your account permanently removes your profile, push tokens, and uploaded media. " +
+                        "Public forum posts and venue history remain attributed to Deleted User.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
