@@ -85,7 +85,11 @@ class RhyviaFirebaseMessagingService : FirebaseMessagingService() {
                 .setContentIntent(pendingIntent)
                 .build()
 
-        NotificationManagerCompat.from(this).notify((message.messageId ?: title).hashCode(), notification)
+        try {
+            NotificationManagerCompat.from(this).notify((message.messageId ?: title).hashCode(), notification)
+        } catch (_: SecurityException) {
+            return
+        }
     }
 
     override fun onDestroy() {
