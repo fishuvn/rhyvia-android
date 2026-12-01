@@ -248,13 +248,16 @@ private fun matchesSongMetadata(
     song: Song,
     query: SongSearchQuery,
 ): Boolean {
+    val searchText = query.query
+    val genreFilter = query.genre
+    val versionFilter = query.version
     val textOk =
-        query.query == null ||
-            song.title.contains(query.query, ignoreCase = true) ||
-            song.artist.contains(query.query, ignoreCase = true) ||
-            song.genre.contains(query.query, ignoreCase = true)
-    val genreOk = query.genre == null || song.genre.equals(query.genre, ignoreCase = true)
-    val versionOk = query.version == null || song.versionAdded.equals(query.version, ignoreCase = true)
+        searchText == null ||
+            song.title.contains(searchText, ignoreCase = true) ||
+            song.artist.contains(searchText, ignoreCase = true) ||
+            song.genre.contains(searchText, ignoreCase = true)
+    val genreOk = genreFilter == null || song.genre.equals(genreFilter, ignoreCase = true)
+    val versionOk = versionFilter == null || song.versionAdded.equals(versionFilter, ignoreCase = true)
     return textOk && genreOk && versionOk
 }
 
@@ -262,13 +265,16 @@ private fun matchesChartFilters(
     song: Song,
     query: SongSearchQuery,
 ): Boolean {
-    val hasChartFilter = query.difficulty != null || query.minLevel != null || query.maxLevel != null
+    val difficultyFilter = query.difficulty
+    val minLevelFilter = query.minLevel
+    val maxLevelFilter = query.maxLevel
+    val hasChartFilter = difficultyFilter != null || minLevelFilter != null || maxLevelFilter != null
     if (!hasChartFilter) return true
     return song.charts.any { chart ->
-        val diffOk = query.difficulty == null || chart.difficulty.equals(query.difficulty, ignoreCase = true)
+        val diffOk = difficultyFilter == null || chart.difficulty.equals(difficultyFilter, ignoreCase = true)
         val level = chart.levelValue
-        val minOk = query.minLevel == null || (level != null && level >= query.minLevel)
-        val maxOk = query.maxLevel == null || (level != null && level <= query.maxLevel)
+        val minOk = minLevelFilter == null || (level != null && level >= minLevelFilter)
+        val maxOk = maxLevelFilter == null || (level != null && level <= maxLevelFilter)
         diffOk && minOk && maxOk
     }
 }
