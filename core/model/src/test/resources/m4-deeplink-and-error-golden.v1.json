@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "deepLinks": [
+    {
+      "input": "/venues/dream-games-long-bi-n",
+      "valid": true,
+      "kind": "venue_detail",
+      "slug": "dream-games-long-bi-n"
+    },
+    {
+      "input": "/map",
+      "valid": true,
+      "kind": "map"
+    },
+    {
+      "input": "/songs",
+      "valid": true,
+      "kind": "songs"
+    },
+    {
+      "input": "/forum/11111111-1111-4111-8111-111111111111",
+      "valid": true,
+      "kind": "forum_thread",
+      "threadId": "11111111-1111-4111-8111-111111111111",
+      "postId": null
+    },
+    {
+      "input": "/forum/11111111-1111-4111-8111-111111111111?post=22222222-2222-4222-8222-222222222222",
+      "valid": true,
+      "kind": "forum_thread",
+      "threadId": "11111111-1111-4111-8111-111111111111",
+      "postId": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "input": "/profile?tab=contributions",
+      "valid": true,
+      "kind": "profile",
+      "tab": "contributions"
+    },
+    {
+      "input": "/profile?tab=security",
+      "valid": true,
+      "kind": "profile",
+      "tab": "security"
+    },
+    {
+      "input": "/profile?tab=notifications",
+      "valid": true,
+      "kind": "profile",
+      "tab": "notifications"
+    },
+    {
+      "input": "https://evil.example/venues/dream-games",
+      "valid": false
+    },
+    {
+      "input": "//evil.example/map",
+      "valid": false
+    },
+    {
+      "input": "javascript:alert(1)",
+      "valid": false
+    },
+    {
+      "input": "/venues/../admin",
+      "valid": false
+    },
+    {
+      "input": "/venues/BAD_SLUG!",
+      "valid": false
+    },
+    {
+      "input": "/forum/not-a-uuid",
+      "valid": false
+    },
+    {
+      "input": "/profile?tab=evil_tab",
+      "valid": false
+    },
+    {
+      "input": "/admin/secret",
+      "valid": false
+    },
+    {
+      "input": "",
+      "valid": false
+    }
+  ],
+  "supabaseErrors": [
+    {
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "message": "UNAUTHENTICATED",
+      "expectedCode": "UNAUTHENTICATED",
+      "expectedRetryable": false
+    },
+    {
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "message": "SUSPENDED",
+      "expectedCode": "SUSPENDED",
+      "expectedRetryable": false
+    },
+    {
+      "httpStatus": 403,
+      "pgCode": "42501",
+      "message": "permission denied for function register_push_token",
+      "expectedCode": "FORBIDDEN",
+      "expectedRetryable": false
+    },
+    {
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "message": "COOLDOWN_ACTIVE",
+      "expectedCode": "RATE_LIMITED",
+      "expectedRetryable": false
+    },
+    {
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "message": "RATE_LIMITED:submit_report",
+      "expectedCode": "RATE_LIMITED",
+      "expectedRetryable": true
+    },
+    {
+      "httpStatus": 409,
+      "pgCode": "23505",
+      "message": "duplicate key value violates unique constraint \"idx_problem_reports_idempotency\"",
+      "expectedCode": "CONFLICT",
+      "expectedRetryable": false
+    },
+    {
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "message": "CABINET_VENUE_MISMATCH",
+      "expectedCode": "VALIDATION_ERROR",
+      "expectedRetryable": false
+    },
+    {
+      "httpStatus": 503,
+      "pgCode": null,
+      "message": "Service temporarily unavailable",
+      "expectedCode": "UNAVAILABLE",
+      "expectedRetryable": true
+    }
+  ]
+}

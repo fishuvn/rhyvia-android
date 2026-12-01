@@ -150,6 +150,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.browser)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.compose.material3.adaptive)
     implementation(libs.androidx.compose.material3.adaptive.layout)
     implementation(libs.androidx.compose.material3.adaptive.navigation)
@@ -160,6 +161,8 @@ dependencies {
 
     // MapLibre Native Android OpenGL ES (sole native .so; verified via scripts/check_elf_alignment.sh)
     implementation(libs.maplibre.android.opengl)
+    // Pure Java/Kotlin Firebase Cloud Messaging AAR (no native .so binaries; runtime-guarded when unconfigured)
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

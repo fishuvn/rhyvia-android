@@ -31,6 +31,10 @@ data class RhyviaEnvironment(
     val supabaseRestGamesUrl: String
         get() = "${supabaseUrl.trimEnd('/')}/rest/v1/games"
 
+    fun supabaseRestTableUrl(table: String): String = "${supabaseUrl.trimEnd('/')}/rest/v1/$table"
+
+    fun supabaseRpcUrl(rpcName: String): String = "${supabaseUrl.trimEnd('/')}/rest/v1/rpc/$rpcName"
+
     val oauthRedirectUri: String
         get() = "$oauthCallbackScheme://auth/callback"
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.rhyvia.android.contributions.CabinetConfirmState
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.CanonicalErrorCode
@@ -49,12 +50,17 @@ import app.rhyvia.android.core.model.VenueStatusFilter
 
 private val MIN_CABINET_CHOICES = listOf(0, 2, 5, 10)
 
+@Suppress("LongParameterList")
 @Composable
 fun VenueDiscoveryScreen(
     state: VenueDiscoveryUiState,
     games: List<Game>,
     callbacks: VenueDiscoveryCallbacks,
     modifier: Modifier = Modifier,
+    cabinetConfirmStates: Map<String, CabinetConfirmState> = emptyMap(),
+    onConfirmCabinetWorking: ((String) -> Unit)? = null,
+    onOpenReportProblem: ((String, String?) -> Unit)? = null,
+    onOpenSuggestEdit: ((String) -> Unit)? = null,
     mapContent: @Composable (Modifier) -> Unit = { mapModifier ->
         RhyviaMapLibreView(
             markers = state.clusterOutput.markers,
@@ -104,6 +110,10 @@ fun VenueDiscoveryScreen(
                 state = state.detailSheetState,
                 onRetry = callbacks.onRetryDetail,
                 onClose = callbacks.onCloseDetail,
+                cabinetConfirmStates = cabinetConfirmStates,
+                onConfirmCabinetWorking = onConfirmCabinetWorking,
+                onOpenReportProblem = onOpenReportProblem,
+                onOpenSuggestEdit = onOpenSuggestEdit,
                 modifier = Modifier.padding(12.dp),
             )
         }

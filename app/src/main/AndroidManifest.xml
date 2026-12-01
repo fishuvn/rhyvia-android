@@ -6,6 +6,8 @@
     <!-- Foreground location only (M3 optional nearby discovery); background location is strictly forbidden -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Runtime notification permission for Android 13+ (API 33+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".RhyviaApplication"
@@ -45,5 +47,13 @@
                 <data android:scheme="${oauthScheme}" android:host="auth" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".notifications.RhyviaFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
