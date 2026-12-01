@@ -1,9 +1,9 @@
 package app.rhyvia.android.notifications
 
-import android.app.NotificationChannel as AndroidNotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import app.rhyvia.android.core.model.NotificationChannel
+import android.app.NotificationChannel as AndroidNotificationChannel
 
 /**
  * Registers the three canonical RHYVIA notification channels (`forum`, `venues`, `security`)
