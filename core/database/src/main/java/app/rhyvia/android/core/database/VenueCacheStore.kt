@@ -120,8 +120,9 @@ class RoomVenueCacheStore(
 
         for (row in rows) {
             if (!VenueDiscoveryGeometry.containsPoint(normalized.bounds, row.lat, row.lng)) continue
-            val venue = runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
-                ?: continue
+            val venue =
+                runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
+                    ?: continue
             if (!matchesKeyword(venue, normalized.query)) continue
             if (normalized.status.wireValue == null && venue.status.wireValue == "permanently_closed") continue
             if (!CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter).included) continue
@@ -169,8 +170,9 @@ class RoomVenueCacheStore(
             val distanceKm =
                 VenueDiscoveryGeometry.haversineDistanceKm(normalized.lat, normalized.lng, row.lat, row.lng)
             if (distanceKm > normalized.radiusKm) continue
-            val venue = runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
-                ?: continue
+            val venue =
+                runCatching { json.decodeFromString(VenueSummary.serializer(), row.payloadJson) }.getOrNull()
+                    ?: continue
             if (!matchesKeyword(venue, normalized.query)) continue
             if (!CabinetClusterEngine.computeEffectiveCabinetCount(venue, filter).included) continue
             matched.add(venue.copy(distanceKm = distanceKm) to row.fetchedAtEpochMs)

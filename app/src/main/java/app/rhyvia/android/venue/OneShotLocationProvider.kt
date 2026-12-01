@@ -137,11 +137,12 @@ class AndroidOneShotLocationProvider
                     "Current position could not be determined. Pan the map manually or try again.",
                 )
             }
-            val accuracy = if (location.hasAccuracy() && location.accuracy.isFinite()) {
-                location.accuracy.roundToInt()
-            } else {
-                null
-            }
+            val accuracy =
+                if (location.hasAccuracy() && location.accuracy.isFinite()) {
+                    location.accuracy.roundToInt()
+                } else {
+                    null
+                }
             return LocationFixResult.Success(
                 UserLocationFix(
                     lat = location.latitude,
