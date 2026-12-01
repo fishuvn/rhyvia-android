@@ -51,10 +51,11 @@ fun RhyviaAdaptiveShell(
         Scaffold { innerPadding ->
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(20.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(20.dp),
             ) {
                 Text(
                     text = "RHYVIA · ${selected.label}",
@@ -78,7 +79,9 @@ fun RhyviaAdaptiveShell(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
-                            text = "Full ${selected.label} flows are intentionally scheduled for ${selected.milestoneTarget}.",
+                            text =
+                                "Full ${selected.label} flows are intentionally scheduled for " +
+                                    "${selected.milestoneTarget}.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

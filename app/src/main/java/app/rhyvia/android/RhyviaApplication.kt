@@ -18,13 +18,14 @@ class RhyviaApplication : Application()
 object AppConfigModule {
     @Provides
     @Singleton
-    fun provideRhyviaEnvironment(): RhyviaEnvironment = RhyviaEnvironment(
-        name = BuildConfig.RHYVIA_ENV_NAME,
-        webOrigin = BuildConfig.RHYVIA_WEB_ORIGIN,
-        supabaseUrl = BuildConfig.SUPABASE_URL,
-        supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
-        oauthCallbackScheme = BuildConfig.OAUTH_CALLBACK_SCHEME,
-    )
+    fun provideRhyviaEnvironment(): RhyviaEnvironment =
+        RhyviaEnvironment(
+            name = BuildConfig.RHYVIA_ENV_NAME,
+            webOrigin = BuildConfig.RHYVIA_WEB_ORIGIN,
+            supabaseUrl = BuildConfig.SUPABASE_URL,
+            supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
+            oauthCallbackScheme = BuildConfig.OAUTH_CALLBACK_SCHEME,
+        )
 
     @Provides
     @Singleton
