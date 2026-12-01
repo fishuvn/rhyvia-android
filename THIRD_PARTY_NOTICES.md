@@ -11,7 +11,7 @@ RHYVIA's own original code in this repository is licensed under **Apache-2.0** (
 | Dependency / Group | License | Scope | Notes |
 | :--- | :--- | :--- | :--- |
 | `org.maplibre.gl:android-sdk-opengl:13.7.1` | BSD-2-Clause (+ bundled C++ third-party notices) | Runtime (`libmaplibre.so`) | Preserve MapLibre BSD-2-Clause & upstream C++ attribution in the in-app Licenses screen before store release. |
-| `io.github.jan-tennert.supabase:*:3.9.0` | MIT | Runtime | Official Kotlin Supabase SDK (`auth-kt`, `postgrest-kt`, `storage-kt`). |
+| `io.github.jan-tennert.supabase:*:3.2.2` | MIT | Runtime | Official Kotlin Supabase SDK (`auth-kt`, `postgrest-kt`, `storage-kt`). |
 | `org.jetbrains.kotlin:*`, `kotlinx-coroutines-*`, `kotlinx-serialization-json`, `com.google.devtools.ksp` | Apache-2.0 | Runtime / Build | JetBrains / Google Kotlin & KSP tooling. |
 | `androidx.compose.*`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation`, `androidx.room`, `androidx.datastore`, `androidx.browser`, `androidx.hilt` | Apache-2.0 | Runtime | Android Jetpack libraries (Room uses Android OS SQLite; zero extra `.so`). |
 | `com.google.dagger:hilt-*`, `com.google.crypto.tink:tink-android` | Apache-2.0 | Runtime | Dependency injection and AES256-GCM encrypted session storage. |
