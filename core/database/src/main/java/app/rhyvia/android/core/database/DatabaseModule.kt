@@ -1,0 +1,30 @@
+package app.rhyvia.android.core.database
+
+import android.content.Context
+import androidx.room.Room
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+    @Provides
+    @Singleton
+    fun provideRhyviaDatabase(
+        @ApplicationContext context: Context,
+    ): RhyviaDatabase = Room.databaseBuilder(
+        context,
+        RhyviaDatabase::class.java,
+        "rhyvia_cache.db",
+    )
+        // Disposable read-through cache (ADR-0004): safe destructive migration on schema bump
+        .fallbackToDestructiveMigration(dropAllTables = true)
+        .build()
+
+    @Provides
+    fun provideCacheDao(db: RhyviaDatabase): CacheDao = db.cacheDao()
+}

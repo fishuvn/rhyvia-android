@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Foreground location only (M3 optional nearby discovery); background location is strictly forbidden -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <application
+        android:name=".RhyviaApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:label="RHYVIA"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Verified App Links on https://rhyvia.app (or staging.rhyvia.app) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/auth/callback" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/auth/reset-password" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/venues/" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/songs" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/forum/" />
+            </intent-filter>
+
+            <!-- Custom scheme OAuth PKCE fallback -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${oauthScheme}" android:host="auth" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

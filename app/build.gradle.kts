@@ -1,0 +1,136 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    // Provisional identifier: verify Google Play Console ownership before registering/publishing.
+    namespace = "app.rhyvia.android"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "app.rhyvia.android"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0-m1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // All 4 target ABIs included for debug/CI verification; release AAB/splits restrict to ARM ABIs.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
+    }
+
+    flavorDimensions += "env"
+    productFlavors {
+        create("dev") {
+            dimension = "env"
+            applicationIdSuffix = ".debug"
+            buildConfigField("String", "RHYVIA_ENV_NAME", "\"dev\"")
+            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"http://10.0.2.2:3000\"")
+            buildConfigField("String", "SUPABASE_URL", "\"\"")
+            buildConfigField("String", "SUPABASE_ANON_KEY", "\"\"")
+            buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia-dev\"")
+            manifestPlaceholders["appLinksHost"] = "staging.rhyvia.app"
+            manifestPlaceholders["oauthScheme"] = "rhyvia-dev"
+        }
+        create("staging") {
+            dimension = "env"
+            applicationIdSuffix = ".staging"
+            buildConfigField("String", "RHYVIA_ENV_NAME", "\"staging\"")
+            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://staging.rhyvia.app\"")
+            buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("STAGING_SUPABASE_URL") ?: ""}\"")
+            buildConfigField("String", "SUPABASE_ANON_KEY", "\"${project.findProperty("STAGING_SUPABASE_ANON_KEY") ?: ""}\"")
+            buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia-staging\"")
+            manifestPlaceholders["appLinksHost"] = "staging.rhyvia.app"
+            manifestPlaceholders["oauthScheme"] = "rhyvia-staging"
+        }
+        create("prod") {
+            dimension = "env"
+            buildConfigField("String", "RHYVIA_ENV_NAME", "\"prod\"")
+            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia.app\"")
+            buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("PROD_SUPABASE_URL") ?: ""}\"")
+            buildConfigField("String", "SUPABASE_ANON_KEY", "\"${project.findProperty("PROD_SUPABASE_ANON_KEY") ?: ""}\"")
+            buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia\"")
+            manifestPlaceholders["appLinksHost"] = "rhyvia.app"
+            manifestPlaceholders["oauthScheme"] = "rhyvia"
+        }
+    }
+
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Release signing provided strictly via CI environment variables; never commit keystores.
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Preserve uncompressed 16 KB aligned .so files for Android 15/16 compliance
+            useLegacyPackaging = false
+        }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    kotlinOptions {
+        jvmTarget = "21"
+    }
+}
+
+dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network"))
+    implementation(project(":core:database"))
+    implementation(project(":core:auth"))
+
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.material3.adaptive)
+    implementation(libs.androidx.compose.material3.adaptive.layout)
+    implementation(libs.androidx.compose.material3.adaptive.navigation)
+    implementation(libs.androidx.compose.material3.adaptive.suite)
+    implementation(libs.hilt.android)
+    implementation(libs.androidx.hilt.navigation.compose)
+    ksp(libs.hilt.compiler)
+
+    // MapLibre Native Android OpenGL ES (sole native .so; verified via scripts/check_elf_alignment.sh)
+    implementation(libs.maplibre.android.opengl)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(project(":core:testing"))
+}
