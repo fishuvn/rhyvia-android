@@ -106,69 +106,56 @@ class M6ModerationApiClientTest {
             assertThat((second as ApiOutcome.Failure).error.code).isEqualTo(CanonicalErrorCode.CONFLICT)
         }
 
+    private fun makeModerationMockEngine(): MockEngine {
+        var calls = 0
+        return MockEngine { request ->
+            calls++
+            val path = request.url.encodedPath
+            val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            when {
+                path.endsWith("/rpc/approve_venue_change_request") && calls == 1 ->
+                    respond("""{"code":"P0001","message":"STALE_REVISION"}""", HttpStatusCode.BadRequest, jsonHeaders)
+                path.endsWith("/rpc/approve_venue_change_request") ->
+                    respond("\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"", HttpStatusCode.OK, jsonHeaders)
+                path.endsWith("/rpc/mod_update_problem_report") || path.endsWith("/rpc/mod_resolve_content_flag") ->
+                    respond("[]", HttpStatusCode.OK, jsonHeaders)
+                path.endsWith("/rest/v1/forum_threads") ->
+                    respond(
+                        """[{"id":"22222222-2222-4222-8222-222222222222",""" +
+                            """"is_pinned":true,"is_locked":true,"is_hidden":false}]""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                path.endsWith("/rest/v1/forum_posts") ->
+                    respond(
+                        """[{"id":"33333333-3333-4333-8333-333333333333","is_hidden":true}]""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                path.endsWith("/rest/v1/venue_revisions") ->
+                    respond(
+                        """[{"id":"44444444-4444-4444-8444-444444444444","action":"updated",""" +
+                            """"summary":"Verified hours","created_at":"2026-12-01T15:00:00Z",""" +
+                            """"approver":{"username":"mod_one"}}]""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                else ->
+                    respond(
+                        """[{"id":"55555555-5555-4555-8555-555555555555","target_type":"post",""" +
+                            """"status":"resolved","resolved_at":"2026-12-01T16:00:00Z",""" +
+                            """"created_at":"2026-12-01T14:00:00Z","resolver":{"username":"mod_one"}}]""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+            }
+        }
+    }
+
     @Test
     fun `moderation RPCs, forum patches, and read-only audit endpoints follow backend contracts`() =
         runTest {
-            val paths = mutableListOf<String>()
-            val engine =
-                MockEngine { request ->
-                    val path = request.url.encodedPath
-                    paths += "${request.method.value}:$path"
-                    when {
-                        path.endsWith("/rpc/approve_venue_change_request") && paths.size == 1 ->
-                            respond(
-                                content = """{"code":"P0001","message":"STALE_REVISION"}""",
-                                status = HttpStatusCode.BadRequest,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                        path.endsWith("/rpc/approve_venue_change_request") ->
-                            respond(
-                                content = "\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                        path.endsWith("/rpc/mod_update_problem_report") ||
-                            path.endsWith("/rpc/mod_resolve_content_flag") ->
-                            respond(
-                                content = "[]",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                        path.endsWith("/rest/v1/forum_threads") ->
-                            respond(
-                                content =
-                                    """[{"id":"22222222-2222-4222-8222-222222222222",""" +
-                                        """"is_pinned":true,"is_locked":true,"is_hidden":false}]""",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                        path.endsWith("/rest/v1/forum_posts") ->
-                            respond(
-                                content = """[{"id":"33333333-3333-4333-8333-333333333333","is_hidden":true}]""",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                        path.endsWith("/rest/v1/venue_revisions") ->
-                            respond(
-                                content =
-                                    """[{"id":"44444444-4444-4444-8444-444444444444","action":"updated",""" +
-                                        """"summary":"Verified hours","created_at":"2026-12-01T15:00:00Z",""" +
-                                        """"approver":{"username":"mod_one"}}]""",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                        else ->
-                            respond(
-                                content =
-                                    """[{"id":"55555555-5555-4555-8555-555555555555","target_type":"post",""" +
-                                        """"status":"resolved","resolved_at":"2026-12-01T16:00:00Z",""" +
-                                        """"created_at":"2026-12-01T14:00:00Z","resolver":{"username":"mod_one"}}]""",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                            )
-                    }
-                }
-            val client = ModerationApiClient(HttpClient(engine), env, "0.6.0", json)
+            val client = ModerationApiClient(HttpClient(makeModerationMockEngine()), env, "0.6.0", json)
             val reqId = "11111111-1111-4111-8111-111111111111"
             val stale = client.approveVenueRequest("jwt", reqId)
             assertThat(ModerationTransitionValidator.isStaleRevisionConflict((stale as ApiOutcome.Failure).error))

@@ -228,8 +228,8 @@ private fun ProfileHubRoute(
     notificationsViewModel: NotificationsViewModel = hiltViewModel(),
     contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
     profileViewModel: ProfileAndAccountViewModel = hiltViewModel(),
-    moderationViewModel: ModerationViewModel = hiltViewModel(),
 ) {
+    val moderationViewModel: ModerationViewModel = hiltViewModel()
     val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
     val pushState by notificationsViewModel.pushState.collectAsStateWithLifecycle()
     val contributionsState by contributionsViewModel.uiState.collectAsStateWithLifecycle()

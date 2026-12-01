@@ -357,8 +357,6 @@ private fun ThreadOriginalPostCard(
     thread: ForumThreadSummary,
     callbacks: ForumCallbacks,
 ) {
-    val safety = callbacks.accountSafety
-    var pendingPatch by remember { mutableStateOf<Pair<String, ForumThreadModerationPatch>?>(null) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -374,48 +372,45 @@ private fun ThreadOriginalPostCard(
             )
             HorizontalDivider()
             SafeMarkdownBody(markdown = thread.body)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            ) {
-                if (safety.canSubmitAbuseReport && !thread.isHidden) {
-                    TextButton(
-                        onClick = {
-                            callbacks.onReportTarget(AbuseReportTargetType.THREAD, thread.id, !thread.isHidden)
-                        },
-                    ) {
-                        Text("Report")
-                    }
-                }
-                if (safety.canModerateForum) {
-                    TextButton(
-                        onClick = {
-                            callbacks.onModerateThread(
-                                thread.id,
-                                ForumThreadModerationPatch(isPinned = !thread.isPinned),
-                            )
-                        },
-                    ) {
-                        Text(if (thread.isPinned) "Unpin" else "Pin")
-                    }
-                    TextButton(
-                        onClick = {
-                            val label = if (thread.isLocked) "Unlock this thread?" else "Lock this thread?"
-                            pendingPatch = label to ForumThreadModerationPatch(isLocked = !thread.isLocked)
-                        },
-                    ) {
-                        Text(if (thread.isLocked) "Unlock" else "Lock")
-                    }
-                    TextButton(
-                        onClick = {
-                            val label = if (thread.isHidden) "Unhide this thread?" else "Hide this thread?"
-                            pendingPatch = label to ForumThreadModerationPatch(isHidden = !thread.isHidden)
-                        },
-                    ) {
-                        Text(if (thread.isHidden) "Unhide" else "Hide")
-                    }
-                }
-            }
+            ThreadModerationActionsRow(thread = thread, callbacks = callbacks)
+        }
+    }
+}
+
+@Composable
+private fun ThreadModerationActionsRow(
+    thread: ForumThreadSummary,
+    callbacks: ForumCallbacks,
+) {
+    val safety = callbacks.accountSafety
+    var pendingPatch by remember { mutableStateOf<Pair<String, ForumThreadModerationPatch>?>(null) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
+        if (safety.canSubmitAbuseReport && !thread.isHidden) {
+            TextButton(
+                onClick = { callbacks.onReportTarget(AbuseReportTargetType.THREAD, thread.id, !thread.isHidden) },
+            ) { Text("Report") }
+        }
+        if (safety.canModerateForum) {
+            TextButton(
+                onClick = {
+                    callbacks.onModerateThread(thread.id, ForumThreadModerationPatch(isPinned = !thread.isPinned))
+                },
+            ) { Text(if (thread.isPinned) "Unpin" else "Pin") }
+            TextButton(
+                onClick = {
+                    val label = if (thread.isLocked) "Unlock this thread?" else "Lock this thread?"
+                    pendingPatch = label to ForumThreadModerationPatch(isLocked = !thread.isLocked)
+                },
+            ) { Text(if (thread.isLocked) "Unlock" else "Lock") }
+            TextButton(
+                onClick = {
+                    val label = if (thread.isHidden) "Unhide this thread?" else "Hide this thread?"
+                    pendingPatch = label to ForumThreadModerationPatch(isHidden = !thread.isHidden)
+                },
+            ) { Text(if (thread.isHidden) "Unhide" else "Hide") }
         }
     }
     pendingPatch?.let { (prompt, patch) ->
@@ -429,13 +424,9 @@ private fun ThreadOriginalPostCard(
                         callbacks.onModerateThread(thread.id, patch)
                         pendingPatch = null
                     },
-                ) {
-                    Text("Confirm")
-                }
+                ) { Text("Confirm") }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingPatch = null }) { Text("Cancel") }
-            },
+            dismissButton = { TextButton(onClick = { pendingPatch = null }) { Text("Cancel") } },
         )
     }
 }
@@ -446,8 +437,6 @@ private fun ForumPostCard(
     isHighlighted: Boolean,
     callbacks: ForumCallbacks,
 ) {
-    val safety = callbacks.accountSafety
-    var confirmHideToggle by remember { mutableStateOf(false) }
     val border = if (isHighlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     val colors =
         if (isHighlighted) {
@@ -457,10 +446,7 @@ private fun ForumPostCard(
         }
     Card(border = border, colors = colors, modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = post.author.displayLabel,
                     style = MaterialTheme.typography.labelMedium,
@@ -472,28 +458,30 @@ private fun ForumPostCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (isHighlighted) {
-                StatusPill(label = "Linked reply", tone = StatusTone.HEALTHY)
-            }
-            if (post.isHidden) {
-                StatusPill(label = "Hidden by moderator", tone = StatusTone.CRITICAL)
-            }
+            if (isHighlighted) StatusPill(label = "Linked reply", tone = StatusTone.HEALTHY)
+            if (post.isHidden) StatusPill(label = "Hidden by moderator", tone = StatusTone.CRITICAL)
             SafeMarkdownBody(markdown = post.body)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (safety.canSubmitAbuseReport && !post.isHidden) {
-                    TextButton(
-                        onClick = {
-                            callbacks.onReportTarget(AbuseReportTargetType.POST, post.id, !post.isHidden)
-                        },
-                    ) {
-                        Text("Report")
-                    }
-                }
-                if (safety.canModerateForum) {
-                    TextButton(onClick = { confirmHideToggle = true }) {
-                        Text(if (post.isHidden) "Unhide Reply" else "Hide Reply")
-                    }
-                }
+            PostModerationActionsRow(post = post, callbacks = callbacks)
+        }
+    }
+}
+
+@Composable
+private fun PostModerationActionsRow(
+    post: ForumPostItem,
+    callbacks: ForumCallbacks,
+) {
+    val safety = callbacks.accountSafety
+    var confirmHideToggle by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (safety.canSubmitAbuseReport && !post.isHidden) {
+            TextButton(
+                onClick = { callbacks.onReportTarget(AbuseReportTargetType.POST, post.id, !post.isHidden) },
+            ) { Text("Report") }
+        }
+        if (safety.canModerateForum) {
+            TextButton(onClick = { confirmHideToggle = true }) {
+                Text(if (post.isHidden) "Unhide Reply" else "Hide Reply")
             }
         }
     }
@@ -509,13 +497,9 @@ private fun ForumPostCard(
                         callbacks.onModeratePost(post.id, !post.isHidden)
                         confirmHideToggle = false
                     },
-                ) {
-                    Text("Confirm")
-                }
+                ) { Text("Confirm") }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmHideToggle = false }) { Text("Cancel") }
-            },
+            dismissButton = { TextButton(onClick = { confirmHideToggle = false }) { Text("Cancel") } },
         )
     }
 }

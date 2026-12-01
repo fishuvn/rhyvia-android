@@ -437,7 +437,8 @@ class ModerationController(
         val current = _state.value
         if (itemKey in current.inFlightItemIds) return false
         if (session == null || !current.accountSafety.canAccessModeration) {
-            val code = if (current.accountSafety.isBanned) CanonicalErrorCode.SUSPENDED else CanonicalErrorCode.FORBIDDEN
+            val code =
+                if (current.accountSafety.isBanned) CanonicalErrorCode.SUSPENDED else CanonicalErrorCode.FORBIDDEN
             val err = AppError(code, "Moderator permissions are required.", false)
             _state.update { it.copy(actionState = ModerationActionState.Failed(err)) }
             return false

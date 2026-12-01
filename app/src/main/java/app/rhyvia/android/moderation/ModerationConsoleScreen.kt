@@ -196,8 +196,6 @@ private fun VenueRequestsQueue(
     onReject: (String, String) -> Unit,
 ) {
     var pendingRejectId by remember { mutableStateOf<String?>(null) }
-    var rejectNote by remember { mutableStateOf("") }
-
     if (items.isEmpty()) {
         Text("No pending venue change requests.", style = MaterialTheme.typography.bodyMedium)
         return
@@ -222,55 +220,53 @@ private fun VenueRequestsQueue(
                             onClick = { onApprove(item.id, "", false, false) },
                             enabled = !busy,
                             modifier = Modifier.heightIn(min = 44.dp),
-                        ) {
-                            Text("Approve")
-                        }
+                        ) { Text("Approve") }
                         OutlinedButton(
-                            onClick = {
-                                rejectNote = ""
-                                pendingRejectId = item.id
-                            },
+                            onClick = { pendingRejectId = item.id },
                             enabled = !busy,
                             modifier = Modifier.heightIn(min = 44.dp),
-                        ) {
-                            Text("Reject")
-                        }
+                        ) { Text("Reject") }
                     }
                 }
             }
         }
     }
-
     pendingRejectId?.let { targetId ->
-        val valid = ModerationTransitionValidator.validateVenueRequestTransition("pending", "reject", rejectNote) == null
-        AlertDialog(
-            onDismissRequest = { pendingRejectId = null },
-            title = { Text("Reject Venue Change Request") },
-            text = {
-                OutlinedTextField(
-                    value = rejectNote,
-                    onValueChange = { rejectNote = it },
-                    label = { Text("Rejection reason (min 3 chars)") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        RejectVenueRequestDialog(
+            onConfirm = { note ->
+                onReject(targetId, note)
+                pendingRejectId = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onReject(targetId, rejectNote)
-                        pendingRejectId = null
-                    },
-                    enabled = valid,
-                ) {
-                    Text("Confirm Reject")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRejectId = null }) { Text("Cancel") }
-            },
+            onDismiss = { pendingRejectId = null },
         )
     }
+}
+
+@Composable
+private fun RejectVenueRequestDialog(
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var rejectNote by remember { mutableStateOf("") }
+    val valid =
+        ModerationTransitionValidator.validateVenueRequestTransition("pending", "reject", rejectNote) == null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reject Venue Change Request") },
+        text = {
+            OutlinedTextField(
+                value = rejectNote,
+                onValueChange = { rejectNote = it },
+                label = { Text("Rejection reason (min 3 chars)") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(rejectNote) }, enabled = valid) { Text("Confirm Reject") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -280,10 +276,6 @@ private fun ProblemReportsQueue(
     onUpdate: (ProblemReportModerationUpdate) -> Unit,
 ) {
     var pendingItem by remember { mutableStateOf<ModerationProblemReportItem?>(null) }
-    var targetStatus by remember { mutableStateOf(ProblemReportStatus.RESOLVED) }
-    var resolutionNote by remember { mutableStateOf("") }
-    var autoRestore by remember { mutableStateOf(true) }
-
     if (items.isEmpty()) {
         Text("No open or acknowledged problem reports.", style = MaterialTheme.typography.bodyMedium)
         return
@@ -304,85 +296,83 @@ private fun ProblemReportsQueue(
                             OutlinedButton(
                                 onClick = {
                                     onUpdate(
-                                        ProblemReportModerationUpdate(
-                                            reportId = item.id,
-                                            status = ProblemReportStatus.ACKNOWLEDGED,
-                                        ),
+                                        ProblemReportModerationUpdate(item.id, ProblemReportStatus.ACKNOWLEDGED),
                                     )
                                 },
                                 enabled = !busy,
-                            ) {
-                                Text("Acknowledge")
-                            }
+                            ) { Text("Acknowledge") }
                         }
-                        Button(
-                            onClick = {
-                                pendingItem = item
-                                targetStatus = ProblemReportStatus.RESOLVED
-                                resolutionNote = ""
-                                autoRestore = item.cabinetId != null
-                            },
-                            enabled = !busy,
-                        ) {
-                            Text("Resolve / Dismiss")
-                        }
+                        Button(onClick = { pendingItem = item }, enabled = !busy) { Text("Resolve / Dismiss") }
                     }
                 }
             }
         }
     }
-
     pendingItem?.let { item ->
-        AlertDialog(
-            onDismissRequest = { pendingItem = null },
-            title = { Text("Review Problem Report") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(ProblemReportStatus.RESOLVED, ProblemReportStatus.DISMISSED).forEach { st ->
-                            FilterChip(
-                                selected = targetStatus == st,
-                                onClick = { targetStatus = st },
-                                label = { Text(st.label) },
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = resolutionNote,
-                        onValueChange = { resolutionNote = it },
-                        label = { Text("Resolution note (optional, max 1000 chars)") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (item.cabinetId != null && targetStatus == ProblemReportStatus.RESOLVED) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = autoRestore, onCheckedChange = { autoRestore = it })
-                            Text("Restore cabinet to working if no other open reports remain")
-                        }
-                    }
-                }
+        ReviewProblemReportDialog(
+            item = item,
+            onConfirm = { update ->
+                onUpdate(update)
+                pendingItem = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdate(
-                            ProblemReportModerationUpdate(
-                                reportId = item.id,
-                                status = targetStatus,
-                                resolutionNote = resolutionNote,
-                                autoRestoreCabinet = autoRestore,
-                            ),
-                        )
-                        pendingItem = null
-                    },
-                ) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingItem = null }) { Text("Cancel") }
-            },
+            onDismiss = { pendingItem = null },
         )
     }
+}
+
+@Composable
+private fun ReviewProblemReportDialog(
+    item: ModerationProblemReportItem,
+    onConfirm: (ProblemReportModerationUpdate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var targetStatus by remember { mutableStateOf(ProblemReportStatus.RESOLVED) }
+    var resolutionNote by remember { mutableStateOf("") }
+    var autoRestore by remember { mutableStateOf(item.cabinetId != null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Review Problem Report") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(ProblemReportStatus.RESOLVED, ProblemReportStatus.DISMISSED).forEach { st ->
+                        FilterChip(
+                            selected = targetStatus == st,
+                            onClick = { targetStatus = st },
+                            label = { Text(st.label) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = resolutionNote,
+                    onValueChange = { resolutionNote = it },
+                    label = { Text("Resolution note (optional, max 1000 chars)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (item.cabinetId != null && targetStatus == ProblemReportStatus.RESOLVED) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = autoRestore, onCheckedChange = { autoRestore = it })
+                        Text("Restore cabinet to working if no other open reports remain")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(
+                        ProblemReportModerationUpdate(
+                            reportId = item.id,
+                            status = targetStatus,
+                            resolutionNote = resolutionNote,
+                            autoRestoreCabinet = autoRestore,
+                        ),
+                    )
+                },
+            ) { Text("Confirm") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -416,48 +406,50 @@ private fun AbuseFlagsQueue(
                             onClick = { confirmHideFlag = flag },
                             enabled = !busy,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        ) {
-                            Text("Resolve & Hide")
-                        }
+                        ) { Text("Resolve & Hide") }
                         OutlinedButton(
                             onClick = { onResolve(flag.id, ContentFlagStatus.RESOLVED, false) },
                             enabled = !busy,
-                        ) {
-                            Text("Resolve")
-                        }
+                        ) { Text("Resolve") }
                         TextButton(
                             onClick = { onResolve(flag.id, ContentFlagStatus.DISMISSED, false) },
                             enabled = !busy,
-                        ) {
-                            Text("Dismiss")
-                        }
+                        ) { Text("Dismiss") }
                     }
                 }
             }
         }
     }
-
     confirmHideFlag?.let { flag ->
-        AlertDialog(
-            onDismissRequest = { confirmHideFlag = null },
-            title = { Text("Hide Flagged ${flag.targetType.label}?") },
-            text = { Text("This marks the abuse report resolved and hides the target from public views.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onResolve(flag.id, ContentFlagStatus.RESOLVED, true)
-                        confirmHideFlag = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Hide & Resolve")
-                }
+        ConfirmHideFlagDialog(
+            flag = flag,
+            onConfirm = {
+                onResolve(flag.id, ContentFlagStatus.RESOLVED, true)
+                confirmHideFlag = null
             },
-            dismissButton = {
-                TextButton(onClick = { confirmHideFlag = null }) { Text("Cancel") }
-            },
+            onDismiss = { confirmHideFlag = null },
         )
     }
+}
+
+@Composable
+private fun ConfirmHideFlagDialog(
+    flag: ModerationContentFlagItem,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hide Flagged ${flag.targetType.label}?") },
+        text = { Text("This marks the abuse report resolved and hides the target from public views.") },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            ) { Text("Hide & Resolve") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

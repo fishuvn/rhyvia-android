@@ -118,39 +118,54 @@ fun ProfileNotificationsAndContributionsScreen(
                 if (selected == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
             },
         )
-        when (activeTab) {
-            ProfileHubTab.INBOX ->
-                NotificationsInboxSection(
-                    state = state.notifications,
-                    callbacks = callbacks,
-                )
-            ProfileHubTab.ACCOUNT ->
-                callbacks.profileCallbacks?.let { pCallbacks ->
-                    ProfileManagementSection(state = state.profile, callbacks = pCallbacks)
+        ProfileHubTabBody(
+            activeTab = activeTab,
+            state = state,
+            callbacks = callbacks,
+            onLaunchNotificationPermission = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    callbacks.onPermissionResult(true)
                 }
-            ProfileHubTab.PREFERENCES ->
-                NotificationPreferencesSection(
-                    state = state.notifications,
-                    pushState = state.push,
-                    onRequestPermission = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            callbacks.onPermissionResult(true)
-                        }
-                    },
-                    onUpdatePreferences = callbacks.onUpdatePreferences,
-                )
-            ProfileHubTab.CONTRIBUTIONS ->
-                ContributionsHistorySection(
-                    state = state.contributions,
-                    onRefresh = callbacks.onRefreshContributions,
-                )
-            ProfileHubTab.MODERATION ->
-                callbacks.moderationCallbacks?.let { mCallbacks ->
-                    ModerationConsoleScreen(state = state.moderation, callbacks = mCallbacks)
-                }
-        }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProfileHubTabBody(
+    activeTab: ProfileHubTab,
+    state: ProfileHubState,
+    callbacks: ProfileHubCallbacks,
+    onLaunchNotificationPermission: () -> Unit,
+) {
+    when (activeTab) {
+        ProfileHubTab.INBOX ->
+            NotificationsInboxSection(
+                state = state.notifications,
+                callbacks = callbacks,
+            )
+        ProfileHubTab.ACCOUNT ->
+            callbacks.profileCallbacks?.let { pCallbacks ->
+                ProfileManagementSection(state = state.profile, callbacks = pCallbacks)
+            }
+        ProfileHubTab.PREFERENCES ->
+            NotificationPreferencesSection(
+                state = state.notifications,
+                pushState = state.push,
+                onRequestPermission = onLaunchNotificationPermission,
+                onUpdatePreferences = callbacks.onUpdatePreferences,
+            )
+        ProfileHubTab.CONTRIBUTIONS ->
+            ContributionsHistorySection(
+                state = state.contributions,
+                onRefresh = callbacks.onRefreshContributions,
+            )
+        ProfileHubTab.MODERATION ->
+            callbacks.moderationCallbacks?.let { mCallbacks ->
+                ModerationConsoleScreen(state = state.moderation, callbacks = mCallbacks)
+            }
     }
 }
 

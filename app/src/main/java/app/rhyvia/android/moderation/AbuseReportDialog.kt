@@ -36,44 +36,12 @@ fun AbuseReportDialog(
         onDismissRequest = onDismiss,
         title = { Text("Report ${draft.targetType.label}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text =
-                        "Reports are reviewed privately by moderators. " +
-                            "Your identity is never shown to the reported author.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                ) {
-                    AbuseReportReasonCategory.entries.forEach { category ->
-                        FilterChip(
-                            selected = draft.reasonCategory == category,
-                            onClick = { onUpdateDraft { it.copy(reasonCategory = category) } },
-                            label = { Text(category.label) },
-                            enabled = !isSubmitting && !isSubmitted,
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = draft.detail,
-                    onValueChange = { detail -> onUpdateDraft { it.copy(detail = detail) } },
-                    label = { Text("Additional details (optional unless Other, max 500 chars)") },
-                    minLines = 3,
-                    maxLines = 5,
-                    enabled = !isSubmitting && !isSubmitted,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                when (submissionState) {
-                    is AbuseReportState.Failed ->
-                        StatusPill(label = submissionState.error.message, tone = StatusTone.CRITICAL)
-                    is AbuseReportState.Submitted ->
-                        StatusPill(label = submissionState.message, tone = StatusTone.HEALTHY)
-                    else -> Unit
-                }
-            }
+            AbuseReportDialogBody(
+                draft = draft,
+                submissionState = submissionState,
+                enabled = !isSubmitting && !isSubmitted,
+                onUpdateDraft = onUpdateDraft,
+            )
         },
         confirmButton = {
             if (!isSubmitted) {
@@ -88,4 +56,51 @@ fun AbuseReportDialog(
             }
         },
     )
+}
+
+@Composable
+private fun AbuseReportDialogBody(
+    draft: AbuseReportDraft,
+    submissionState: AbuseReportState,
+    enabled: Boolean,
+    onUpdateDraft: ((AbuseReportDraft) -> AbuseReportDraft) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text =
+                "Reports are reviewed privately by moderators. " +
+                    "Your identity is never shown to the reported author.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
+            AbuseReportReasonCategory.entries.forEach { category ->
+                FilterChip(
+                    selected = draft.reasonCategory == category,
+                    onClick = { onUpdateDraft { it.copy(reasonCategory = category) } },
+                    label = { Text(category.label) },
+                    enabled = enabled,
+                )
+            }
+        }
+        OutlinedTextField(
+            value = draft.detail,
+            onValueChange = { detail -> onUpdateDraft { it.copy(detail = detail) } },
+            label = { Text("Additional details (optional unless Other, max 500 chars)") },
+            minLines = 3,
+            maxLines = 5,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        when (submissionState) {
+            is AbuseReportState.Failed ->
+                StatusPill(label = submissionState.error.message, tone = StatusTone.CRITICAL)
+            is AbuseReportState.Submitted ->
+                StatusPill(label = submissionState.message, tone = StatusTone.HEALTHY)
+            else -> Unit
+        }
+    }
 }
