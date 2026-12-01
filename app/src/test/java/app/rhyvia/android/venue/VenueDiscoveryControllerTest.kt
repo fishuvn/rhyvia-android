@@ -21,6 +21,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -223,8 +224,13 @@ class VenueDiscoveryControllerTest {
             controller.onViewportChanged(
                 MapViewportSnapshot(ViewportBounds(35.0, 139.0, 36.0, 140.0), zoom = 14.0, userInitiated = false),
             )
-            // Trigger newer filter query before first finishes -> cancels first and advances sequence
+            runCurrent()
+            assertThat(callCount).isEqualTo(1)
+
+            // Trigger newer filter query while first is in flight -> cancels first and advances sequence
             controller.toggleVerifiedOnly()
+            runCurrent()
+            assertThat(callCount).isEqualTo(2)
 
             // Complete second (newer) response first
             secondResponse.complete(

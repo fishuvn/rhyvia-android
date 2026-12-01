@@ -409,11 +409,6 @@ private fun VenueMapContentRegion(
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         mapContent(Modifier.fillMaxSize())
-        VenueMapTopOverlay(
-            state = state,
-            onSearchThisArea = callbacks.onSearchThisArea,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-        )
         if (state.userLocation != null && state.selectedVenue == null && state.selectedCluster == null) {
             ReturnToLocationButton(
                 onClick = callbacks.onReturnToUserLocation,
@@ -425,6 +420,11 @@ private fun VenueMapContentRegion(
             activeGameNames = activeGameNames,
             callbacks = callbacks,
             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        )
+        VenueMapTopOverlay(
+            state = state,
+            onSearchThisArea = callbacks.onSearchThisArea,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
         )
     }
 }
