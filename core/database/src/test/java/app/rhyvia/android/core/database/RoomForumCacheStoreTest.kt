@@ -14,8 +14,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class RoomForumCacheStoreTest {
     private lateinit var database: RhyviaDatabase
     private lateinit var store: RoomForumCacheStore
