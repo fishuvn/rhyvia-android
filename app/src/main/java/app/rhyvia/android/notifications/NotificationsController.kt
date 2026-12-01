@@ -71,9 +71,9 @@ class NotificationsController(
             is ApiOutcome.Success ->
                 _state.update {
                     it.copy(
-                        items = result.value,
+                        items = result.data,
                         isLoading = false,
-                        hasMore = result.value.size >= pageSize,
+                        hasMore = result.data.size >= pageSize,
                         error = null,
                         staleBanner = null,
                     )
@@ -101,11 +101,11 @@ class NotificationsController(
             is ApiOutcome.Success ->
                 _state.update { state ->
                     val existingIds = state.items.mapTo(hashSetOf()) { it.id }
-                    val merged = state.items + result.value.filter { it.id !in existingIds }
+                    val merged = state.items + result.data.filter { it.id !in existingIds }
                     state.copy(
                         items = merged,
                         isLoadingMore = false,
-                        hasMore = result.value.size >= pageSize,
+                        hasMore = result.data.size >= pageSize,
                     )
                 }
             is ApiOutcome.Failure ->
@@ -174,7 +174,7 @@ class NotificationsController(
             is ApiOutcome.Success ->
                 _state.update {
                     it.copy(
-                        preferences = res.value,
+                        preferences = res.data,
                         isLoadingPreferences = false,
                         preferencesError = null,
                     )
@@ -210,7 +210,7 @@ class NotificationsController(
             is ApiOutcome.Success -> {
                 _state.update {
                     it.copy(
-                        preferences = res.value,
+                        preferences = res.data,
                         isSavingPreferences = false,
                         preferencesError = null,
                     )

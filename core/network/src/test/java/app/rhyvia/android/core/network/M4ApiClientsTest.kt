@@ -193,13 +193,13 @@ class M4ApiClientsTest {
             assertThat(client.unregisterPushToken("user-jwt", PushProvider.FCM, token))
                 .isInstanceOf(ApiOutcome.Success::class.java)
             val marked = client.markAllNotificationsRead("user-jwt")
-            assertThat((marked as ApiOutcome.Success).value).isEqualTo(4)
+            assertThat((marked as ApiOutcome.Success).data).isEqualTo(4)
             val saved =
                 client.upsertNotificationPreferences(
                     "user-jwt",
                     NotificationPreferences(userId = "55555555-5555-4555-8555-555555555555", forumReplies = false),
                 )
-            assertThat((saved as ApiOutcome.Success).value.forumReplies).isFalse()
+            assertThat((saved as ApiOutcome.Success).data.forumReplies).isFalse()
             assertThat(CanonicalErrorCode.FORBIDDEN).isNotNull()
         }
 }

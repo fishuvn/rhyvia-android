@@ -105,7 +105,7 @@ class VenueContributionsController(
         setCabinetState(cabinetId, CabinetConfirmState.Submitting)
         return when (val result = remote.confirmCabinetWorking(valid.accessToken, cabinetId)) {
             is ApiOutcome.Success -> {
-                setCabinetState(cabinetId, CabinetConfirmState.Confirmed(result.value.confirmedAt))
+                setCabinetState(cabinetId, CabinetConfirmState.Confirmed(result.data.confirmedAt))
                 result
             }
             is ApiOutcome.Failure -> {
@@ -166,13 +166,14 @@ class VenueContributionsController(
         return when (result) {
             is ApiOutcome.Success -> {
                 _state.update { state ->
-                    val updated = listOf(result.value) + state.myProblemReports.filterNot { it.id == result.value.id }
+                    val record = result.data
+                    val updated = listOf(record) + state.myProblemReports.filterNot { it.id == record.id }
                     state.copy(
-                        problemReportState = SubmissionState.Succeeded(result.value, idempotentDuplicate = false),
+                        problemReportState = SubmissionState.Succeeded(record, idempotentDuplicate = false),
                         myProblemReports = updated,
                     )
                 }
-                ApiOutcome.Success(result.value)
+                ApiOutcome.Success(result.data)
             }
             is ApiOutcome.Failure -> {
                 if (result.error.code == CanonicalErrorCode.CONFLICT) {
@@ -228,14 +229,14 @@ class VenueContributionsController(
         return when (result) {
             is ApiOutcome.Success -> {
                 _state.update { state ->
-                    val record = result.value
+                    val record = result.data
                     val updated = listOf(record) + state.myVenueChangeRequests.filterNot { it.id == record.id }
                     state.copy(
                         venueChangeState = SubmissionState.Succeeded(record, idempotentDuplicate = false),
                         myVenueChangeRequests = updated,
                     )
                 }
-                ApiOutcome.Success(result.value)
+                ApiOutcome.Success(result.data)
             }
             is ApiOutcome.Failure -> {
                 if (result.error.code == CanonicalErrorCode.CONFLICT) {
@@ -261,8 +262,8 @@ class VenueContributionsController(
         _state.update { it.copy(isLoadingHistory = true, historyError = null) }
         val reportsRes = remote.fetchMyProblemReports(valid.accessToken, valid.userId)
         val changesRes = remote.fetchMyVenueChangeRequests(valid.accessToken, valid.userId)
-        val reports = (reportsRes as? ApiOutcome.Success)?.value ?: _state.value.myProblemReports
-        val changes = (changesRes as? ApiOutcome.Success)?.value ?: _state.value.myVenueChangeRequests
+        val reports = (reportsRes as? ApiOutcome.Success)?.data ?: _state.value.myProblemReports
+        val changes = (changesRes as? ApiOutcome.Success)?.data ?: _state.value.myVenueChangeRequests
         val firstError = (reportsRes as? ApiOutcome.Failure)?.error ?: (changesRes as? ApiOutcome.Failure)?.error
         _state.update {
             it.copy(
