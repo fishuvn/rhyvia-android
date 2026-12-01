@@ -258,19 +258,18 @@ object SafeMarkdownParser {
         val limit = minOf(input.length, openIndex + MAX_URL_LENGTH + 2)
         var depth = 0
         var matched = -1
-        for (idx in openIndex until limit) {
+        var idx = openIndex
+        while (idx < limit && matched < 0) {
             val ch = input[idx]
-            if (ch == '(') {
-                depth++
-            } else if (ch == ')') {
-                depth--
-                if (depth == 0) {
-                    matched = idx
-                    break
+            when (ch) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) matched = idx
                 }
-            } else if (ch == '\n') {
-                break
+                '\n' -> idx = limit
             }
+            idx++
         }
         memo[openIndex] = matched
         return matched
