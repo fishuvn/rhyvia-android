@@ -132,7 +132,7 @@ class ModerationController(
             when (val outcome = profileRemote.fetchMyProfile(session.accessToken, session.userId)) {
                 is ApiOutcome.Success ->
                     AccountSafetyEvaluator.fromProfile(
-                        profile = outcome.value,
+                        profile = outcome.data,
                         isAuthenticated = true,
                         isOfflineStale = false,
                     )
@@ -192,10 +192,10 @@ class ModerationController(
         }
         _state.update {
             it.copy(
-                venueRequests = (venuesRes as ApiOutcome.Success).value,
-                problemReports = (reportsRes as ApiOutcome.Success).value,
-                contentFlags = (flagsRes as ApiOutcome.Success).value,
-                auditEntries = (auditRes as ApiOutcome.Success).value,
+                venueRequests = (venuesRes as ApiOutcome.Success).data,
+                problemReports = (reportsRes as ApiOutcome.Success).data,
+                contentFlags = (flagsRes as ApiOutcome.Success).data,
+                auditEntries = (auditRes as ApiOutcome.Success).data,
                 isLoadingQueues = false,
                 queueError = null,
             )
@@ -252,7 +252,7 @@ class ModerationController(
                     it.copy(
                         abuseReportState =
                             AbuseReportState.Submitted(
-                                alreadyReported = outcome.value.alreadyReported,
+                                alreadyReported = outcome.data.alreadyReported,
                                 message =
                                     "Report submitted for moderator review. " +
                                         "Content remains visible while moderators review it.",
@@ -419,7 +419,7 @@ class ModerationController(
         releaseModLock("post:$postId")
         when (outcome) {
             is ApiOutcome.Success -> {
-                val label = if (outcome.value.isHidden) "Reply hidden." else "Reply restored."
+                val label = if (outcome.data.isHidden) "Reply hidden." else "Reply restored."
                 _state.update { it.copy(actionState = ModerationActionState.Succeeded(label)) }
             }
             is ApiOutcome.Failure -> {

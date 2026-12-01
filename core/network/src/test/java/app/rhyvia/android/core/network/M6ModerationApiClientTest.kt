@@ -161,7 +161,7 @@ class M6ModerationApiClientTest {
             assertThat(ModerationTransitionValidator.isStaleRevisionConflict((stale as ApiOutcome.Failure).error))
                 .isTrue()
             val forced = client.approveVenueRequest("jwt", reqId, forceApply = true)
-            assertThat((forced as ApiOutcome.Success).value).isEqualTo("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+            assertThat((forced as ApiOutcome.Success).data).isEqualTo("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 
             val rep =
                 client.updateProblemReport(
@@ -184,13 +184,13 @@ class M6ModerationApiClientTest {
                     "22222222-2222-4222-8222-222222222222",
                     ForumThreadModerationPatch(isPinned = true, isLocked = true),
                 )
-            assertThat((threadRes as ApiOutcome.Success).value.isLocked).isTrue()
+            assertThat((threadRes as ApiOutcome.Success).data.isLocked).isTrue()
 
             val postRes = client.moderateForumPost("jwt", "33333333-3333-4333-8333-333333333333", isHidden = true)
-            assertThat((postRes as ApiOutcome.Success).value.isHidden).isTrue()
+            assertThat((postRes as ApiOutcome.Success).data.isHidden).isTrue()
 
             val audit = client.fetchModerationAuditHistory("jwt")
-            assertThat((audit as ApiOutcome.Success).value).hasSize(2)
-            assertThat(audit.value.first().id).isEqualTo("flag-55555555-5555-4555-8555-555555555555")
+            assertThat((audit as ApiOutcome.Success).data).hasSize(2)
+            assertThat(audit.data.first().id).isEqualTo("flag-55555555-5555-4555-8555-555555555555")
         }
 }
