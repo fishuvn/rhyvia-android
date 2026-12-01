@@ -688,9 +688,10 @@ class VenueDiscoveryController(
             state.rawVenues
                 .filter { CabinetClusterEngine.computeEffectiveCabinetCount(it, filter).included }
                 .map { venue ->
+                    val existingDist = venue.distanceKm
                     if (userLoc == null) {
                         venue.copy(distanceKm = null)
-                    } else if (venue.distanceKm != null && venue.distanceKm.isFinite()) {
+                    } else if (existingDist != null && existingDist.isFinite()) {
                         venue
                     } else {
                         venue.copy(
