@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.AccountDeletionContract
+import app.rhyvia.android.core.model.ProfileEditDraft
 
 @Composable
 fun ProfileManagementSection(
