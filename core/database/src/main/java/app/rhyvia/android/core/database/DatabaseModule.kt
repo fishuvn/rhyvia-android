@@ -22,7 +22,10 @@ object DatabaseModule {
                 context,
                 RhyviaDatabase::class.java,
                 "rhyvia_cache.db",
-            ).addMigrations(RhyviaDatabaseMigrations.MIGRATION_1_2)
+            ).addMigrations(
+                RhyviaDatabaseMigrations.MIGRATION_1_2,
+                RhyviaDatabaseMigrations.MIGRATION_2_3,
+            )
             // Disposable read-through cache (ADR-0004): safe destructive fallback only for unmigrated schemas
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
@@ -33,4 +36,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideCatalogCacheStore(db: RhyviaDatabase): CatalogCacheStore = RoomCatalogCacheStore(db)
+
+    @Provides
+    @Singleton
+    fun provideVenueCacheStore(db: RhyviaDatabase): VenueCacheStore = RoomVenueCacheStore(db)
 }

@@ -7,6 +7,19 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val robolectricSdks by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
+
+val prepareRobolectricSdks by tasks.registering(Sync::class) {
+    from(robolectricSdks)
+    into(robolectricSdkDir)
+}
+
 android {
     // Provisional identifier: verify Google Play Console ownership before registering/publishing.
     namespace = "app.rhyvia.android"
@@ -114,6 +127,15 @@ android {
     kotlinOptions {
         jvmTarget = "21"
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.dependsOn(prepareRobolectricSdks)
+            test.systemProperty("robolectric.offline", "true")
+            test.systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+        }
+    }
 }
 
 dependencies {
@@ -142,5 +164,12 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(platform(libs.androidx.compose.bom))
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    robolectricSdks(libs.robolectric.android.all)
     testImplementation(project(":core:testing"))
 }

@@ -91,7 +91,10 @@ data class CachedSongWithCharts(
     val charts: List<CachedSongChartEntity>,
 )
 
-@Entity(tableName = "cached_recent_venues")
+@Entity(
+    tableName = "cached_recent_venues",
+    indices = [Index(value = ["slug"], unique = true)],
+)
 data class CachedRecentVenueEntity(
     @PrimaryKey val id: String,
     val slug: String,
@@ -100,6 +103,21 @@ data class CachedRecentVenueEntity(
     val countryCode: String,
     val payloadJson: String,
     val lastViewedAtEpochMs: Long,
+    val fetchedAtEpochMs: Long,
+)
+
+@Entity(
+    tableName = "cached_viewport_venues",
+    indices = [Index(value = ["lat", "lng"])],
+)
+data class CachedViewportVenueEntity(
+    @PrimaryKey val id: String,
+    val slug: String,
+    val lat: Double,
+    val lng: Double,
+    val payloadJson: String,
+    val lastAccessedAtEpochMs: Long,
+    val fetchedAtEpochMs: Long,
 )
 
 @Entity(tableName = "cached_account_profile")
@@ -178,6 +196,12 @@ interface CacheDao {
     @Query("SELECT * FROM cached_recent_venues ORDER BY lastViewedAtEpochMs DESC LIMIT :limit")
     suspend fun getRecentVenues(limit: Int = 50): List<CachedRecentVenueEntity>
 
+    @Query("SELECT * FROM cached_recent_venues WHERE slug = :slug LIMIT 1")
+    suspend fun getRecentVenueBySlug(slug: String): CachedRecentVenueEntity?
+
+    @Query("SELECT fetchedAtEpochMs FROM cached_recent_venues WHERE id = :venueId LIMIT 1")
+    suspend fun getRecentVenueFetchedAt(venueId: String): Long?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVenue(venue: CachedRecentVenueEntity)
 
@@ -193,6 +217,33 @@ interface CacheDao {
     )
     suspend fun pruneVenuesToCap(maxEntries: Int = CacheBounds.MAX_CACHED_VENUES)
 
+    @Query("SELECT COUNT(*) FROM cached_recent_venues")
+    suspend fun countRecentVenues(): Int
+
+    @Query("SELECT * FROM cached_viewport_venues ORDER BY lastAccessedAtEpochMs DESC, id ASC")
+    suspend fun getAllViewportVenues(): List<CachedViewportVenueEntity>
+
+    @Query("SELECT fetchedAtEpochMs FROM cached_viewport_venues WHERE id = :venueId LIMIT 1")
+    suspend fun getViewportVenueFetchedAt(venueId: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertViewportVenue(venue: CachedViewportVenueEntity)
+
+    @Query(
+        """
+        DELETE FROM cached_viewport_venues
+        WHERE id NOT IN (
+            SELECT id FROM cached_viewport_venues
+            ORDER BY lastAccessedAtEpochMs DESC, id ASC
+            LIMIT :maxEntries
+        )
+        """,
+    )
+    suspend fun pruneViewportVenuesToCap(maxEntries: Int = CacheBounds.MAX_CACHED_VIEWPORT_VENUES)
+
+    @Query("SELECT COUNT(*) FROM cached_viewport_venues")
+    suspend fun countViewportVenues(): Int
+
     @Query("SELECT * FROM cached_account_profile WHERE userId = :userId LIMIT 1")
     suspend fun getAccountProfile(userId: String): CachedAccountProfileEntity?
 
@@ -206,8 +257,11 @@ interface CacheDao {
 object CacheBounds {
     const val MAX_CACHED_SONGS = 500
     const val MAX_CACHED_VENUES = 50
+    const val MAX_CACHED_VIEWPORT_VENUES = 500
     const val GAMES_TTL_MS = 24L * 60L * 60L * 1000L
     const val SONGS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+    const val VIEWPORT_VENUES_TTL_MS = 5L * 60L * 1000L
+    const val VENUE_DETAIL_TTL_MS = 15L * 60L * 1000L
 
     fun isStale(
         cachedAtEpochMs: Long,
@@ -300,6 +354,51 @@ object RhyviaDatabaseMigrations {
             "CREATE INDEX IF NOT EXISTS index_cached_song_charts_songId ON cached_song_charts(songId)",
         )
     }
+
+    /**
+     * Upgrades M2 v2 cache to M3 v3 adding `cached_viewport_venues` for bounded spatial fallback
+     * and `fetchedAtEpochMs` + unique `slug` index on `cached_recent_venues`.
+     */
+    val MIGRATION_2_3: Migration =
+        object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS cached_recent_venues")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cached_recent_venues (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        slug TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        city TEXT NOT NULL,
+                        countryCode TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        lastViewedAtEpochMs INTEGER NOT NULL,
+                        fetchedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_cached_recent_venues_slug ON cached_recent_venues(slug)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cached_viewport_venues (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        slug TEXT NOT NULL,
+                        lat REAL NOT NULL,
+                        lng REAL NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        lastAccessedAtEpochMs INTEGER NOT NULL,
+                        fetchedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_viewport_venues_lat_lng " +
+                        "ON cached_viewport_venues(lat, lng)",
+                )
+            }
+        }
 }
 
 @Database(
@@ -308,9 +407,10 @@ object RhyviaDatabaseMigrations {
         CachedSongEntity::class,
         CachedSongChartEntity::class,
         CachedRecentVenueEntity::class,
+        CachedViewportVenueEntity::class,
         CachedAccountProfileEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class RhyviaDatabase : RoomDatabase() {

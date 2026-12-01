@@ -27,12 +27,15 @@ import app.rhyvia.android.catalog.SongsBrowserScreen
 import app.rhyvia.android.core.auth.AuthCallbackResult
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
+import app.rhyvia.android.venue.VenueDiscoveryCallbacks
+import app.rhyvia.android.venue.VenueDiscoveryScreen
+import app.rhyvia.android.venue.VenueDiscoveryViewModel
 
 /**
  * Material 3 Adaptive navigation shell:
  * - Compact phone -> bottom NavigationBar
  * - Medium / Expanded tablet -> NavigationRail / NavigationDrawer
- * - M2 wires Games Directory and Song & Chart DB; M3-M6 remain clean milestone placeholders.
+ * - M2 wires Games Directory & Song DB; M3 wires Cabinet-Aware Map Discovery; M5-M6 remain clean placeholders.
  */
 @Composable
 fun RhyviaAdaptiveShell(
@@ -41,9 +44,9 @@ fun RhyviaAdaptiveShell(
     lastAuthCallback: AuthCallbackResult,
     modifier: Modifier = Modifier,
     catalogViewModel: CatalogViewModel = hiltViewModel(),
+    venueDiscoveryViewModel: VenueDiscoveryViewModel = hiltViewModel(),
 ) {
-    var selected by rememberSaveable { mutableStateOf(TopLevelDestination.GAMES) }
-    val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
+    var selected by rememberSaveable { mutableStateOf(TopLevelDestination.MAP) }
 
     NavigationSuiteScaffold(
         modifier = modifier,
@@ -59,40 +62,98 @@ fun RhyviaAdaptiveShell(
         },
     ) {
         Scaffold { innerPadding ->
-            when (selected) {
-                TopLevelDestination.GAMES ->
-                    GamesDirectoryScreen(
-                        searchQuery = catalogState.gameSearchQuery,
-                        state = catalogState.gamesState,
-                        callbacks =
-                            GamesDirectoryCallbacks(
-                                onSearchQueryChange = catalogViewModel.controller::updateGameSearchQuery,
-                                onRefresh = { catalogViewModel.controller.loadGames(forceRefresh = true) },
-                                onGameClick = { game ->
-                                    catalogViewModel.controller.openGameSongs(game.slug)
-                                    selected = TopLevelDestination.SONGS
-                                },
-                            ),
-                        modifier = Modifier.padding(innerPadding),
-                    )
-                TopLevelDestination.SONGS ->
-                    SongsBrowserScreen(
-                        state = catalogState,
-                        callbacks = rememberSongsCallbacks(catalogViewModel),
-                        modifier = Modifier.padding(innerPadding),
-                    )
-                else ->
-                    MilestonePlaceholderScreen(
-                        destination = selected,
-                        environmentName = environmentName,
-                        webOrigin = webOrigin,
-                        lastAuthCallback = lastAuthCallback,
-                        modifier = Modifier.padding(innerPadding),
-                    )
-            }
+            RhyviaDestinationContent(
+                selected = selected,
+                catalogViewModel = catalogViewModel,
+                venueDiscoveryViewModel = venueDiscoveryViewModel,
+                environmentName = environmentName,
+                webOrigin = webOrigin,
+                lastAuthCallback = lastAuthCallback,
+                onNavigateToSongs = { selected = TopLevelDestination.SONGS },
+                modifier = Modifier.padding(innerPadding),
+            )
         }
     }
 }
+
+@Suppress("LongParameterList")
+@Composable
+private fun RhyviaDestinationContent(
+    selected: TopLevelDestination,
+    catalogViewModel: CatalogViewModel,
+    venueDiscoveryViewModel: VenueDiscoveryViewModel,
+    environmentName: String,
+    webOrigin: String,
+    lastAuthCallback: AuthCallbackResult,
+    onNavigateToSongs: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
+    val venueState by venueDiscoveryViewModel.uiState.collectAsStateWithLifecycle()
+
+    when (selected) {
+        TopLevelDestination.MAP ->
+            VenueDiscoveryScreen(
+                state = venueState,
+                games = catalogState.allGames,
+                callbacks = rememberVenueCallbacks(venueDiscoveryViewModel),
+                modifier = modifier,
+            )
+        TopLevelDestination.GAMES ->
+            GamesDirectoryScreen(
+                searchQuery = catalogState.gameSearchQuery,
+                state = catalogState.gamesState,
+                callbacks =
+                    GamesDirectoryCallbacks(
+                        onSearchQueryChange = catalogViewModel.controller::updateGameSearchQuery,
+                        onRefresh = { catalogViewModel.controller.loadGames(forceRefresh = true) },
+                        onGameClick = { game ->
+                            catalogViewModel.controller.openGameSongs(game.slug)
+                            onNavigateToSongs()
+                        },
+                    ),
+                modifier = modifier,
+            )
+        TopLevelDestination.SONGS ->
+            SongsBrowserScreen(
+                state = catalogState,
+                callbacks = rememberSongsCallbacks(catalogViewModel),
+                modifier = modifier,
+            )
+        else ->
+            MilestonePlaceholderScreen(
+                destination = selected,
+                environmentName = environmentName,
+                webOrigin = webOrigin,
+                lastAuthCallback = lastAuthCallback,
+                modifier = modifier,
+            )
+    }
+}
+
+private fun rememberVenueCallbacks(viewModel: VenueDiscoveryViewModel): VenueDiscoveryCallbacks =
+    VenueDiscoveryCallbacks(
+        onViewportChanged = viewModel.controller::onViewportChanged,
+        onSearchThisArea = viewModel.controller::searchThisArea,
+        onRefresh = viewModel.controller::refresh,
+        onLocateMe = viewModel.controller::locateMeOnce,
+        onLocationPermissionDenied = viewModel.controller::onLocationPermissionDenied,
+        onReturnToUserLocation = viewModel.controller::returnToUserLocation,
+        onSetViewMode = viewModel.controller::setViewMode,
+        onToggleGame = viewModel.controller::toggleGameFilter,
+        onToggleVerifiedOnly = viewModel.controller::toggleVerifiedOnly,
+        onToggleWorkingOnly = viewModel.controller::toggleWorkingOnly,
+        onUpdateMinCabinets = viewModel.controller::updateMinCabinets,
+        onUpdateStatusFilter = viewModel.controller::updateStatusFilter,
+        onClearFilters = viewModel.controller::clearAllFilters,
+        onSelectMarker = viewModel.controller::selectMarker,
+        onSelectVenue = { venue -> viewModel.controller.selectVenue(venue, focusCamera = true) },
+        onZoomIntoCluster = viewModel.controller::zoomIntoCluster,
+        onDismissPreview = viewModel.controller::dismissPreview,
+        onOpenDetail = { slug -> viewModel.controller.openVenueDetail(slug, forceRefresh = false) },
+        onRetryDetail = { slug -> viewModel.controller.openVenueDetail(slug, forceRefresh = true) },
+        onCloseDetail = viewModel.controller::closeVenueDetail,
+    )
 
 private fun rememberSongsCallbacks(viewModel: CatalogViewModel): SongsBrowserCallbacks =
     SongsBrowserCallbacks(

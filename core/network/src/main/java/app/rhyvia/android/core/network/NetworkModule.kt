@@ -55,4 +55,17 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideCatalogRemoteDataSource(client: CatalogApiClient): CatalogRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideVenueApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): VenueApiClient = VenueApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideVenueRemoteDataSource(client: VenueApiClient): VenueRemoteDataSource = client
 }

@@ -20,6 +20,14 @@ data class RhyviaEnvironment(
     val songsEndpointUrl: String
         get() = "${webOrigin.trimEnd('/')}/api/songs"
 
+    val venuesBoundsEndpointUrl: String
+        get() = "${webOrigin.trimEnd('/')}/api/venues/bounds"
+
+    val venuesNearbyEndpointUrl: String
+        get() = "${webOrigin.trimEnd('/')}/api/venues/nearby"
+
+    fun venueDetailEndpointUrl(slug: String): String = "${webOrigin.trimEnd('/')}/api/venues/$slug"
+
     val supabaseRestGamesUrl: String
         get() = "${supabaseUrl.trimEnd('/')}/rest/v1/games"
 

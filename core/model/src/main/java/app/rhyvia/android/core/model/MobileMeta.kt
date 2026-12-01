@@ -94,4 +94,5 @@ data class AppError(
     val code: CanonicalErrorCode,
     val message: String,
     val retryable: Boolean = false,
+    val retryAfterSeconds: Int? = null,
 )
