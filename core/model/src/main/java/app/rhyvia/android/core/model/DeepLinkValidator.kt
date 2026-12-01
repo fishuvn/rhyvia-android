@@ -31,19 +31,24 @@ object DeepLinkValidator {
 
     fun parse(rawPath: String?): RhyviaDeepLink? {
         val clean = rawPath?.trim().orEmpty()
-        val isSafeSyntax =
-            clean.length in 1..MAX_PATH_LENGTH &&
-                SAFE_PATH_RE.matches(clean) &&
-                !clean.contains("..") &&
-                !clean.startsWith("//")
-        if (!isSafeSyntax) return null
-
+        if (!hasSafeSyntax(clean)) return null
         val queryIdx = clean.indexOf('?')
         val pathPart = if (queryIdx >= 0) clean.substring(0, queryIdx) else clean
         val queryPart = if (queryIdx >= 0) clean.substring(queryIdx + 1) else null
-        val params = parseQueryParams(queryPart)
+        return matchRoute(pathPart, parseQueryParams(queryPart))
+    }
 
-        return when {
+    private fun hasSafeSyntax(clean: String): Boolean =
+        clean.length in 1..MAX_PATH_LENGTH &&
+            SAFE_PATH_RE.matches(clean) &&
+            !clean.contains("..") &&
+            !clean.startsWith("//")
+
+    private fun matchRoute(
+        pathPart: String,
+        params: Map<String, String>,
+    ): RhyviaDeepLink? =
+        when {
             pathPart == "/map" && params.isEmpty() -> RhyviaDeepLink.Map
             pathPart == "/songs" && params.isEmpty() -> RhyviaDeepLink.Songs
             pathPart == "/profile" -> parseProfile(params)
@@ -51,7 +56,6 @@ object DeepLinkValidator {
             pathPart.startsWith("/forum/") -> parseForum(pathPart.removePrefix("/forum/"), params)
             else -> null
         }
-    }
 
     private fun parseVenue(slug: String): RhyviaDeepLink? =
         if (!slug.contains('/') && VenueSlugValidator.isValid(slug)) {

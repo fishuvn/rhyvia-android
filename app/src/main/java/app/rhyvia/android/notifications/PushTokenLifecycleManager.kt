@@ -179,13 +179,17 @@ data class PushLifecycleUiState(
  * - Never registers before a valid non-expired authenticated session exists.
  * - Never re-prompts permission after explicit denial.
  */
+data class PushClientConfig(
+    val appVersionName: String,
+    val pushEnvironment: PushEnvironment = PushEnvironment.PRODUCTION,
+)
+
 class PushTokenLifecycleManager(
     private val remote: NotificationRemoteDataSource,
     private val tokenProvider: PushTokenProvider,
     private val permissionInspector: PushPermissionInspector,
     private val metadataStore: PushMetadataStore,
-    private val appVersionName: String,
-    private val pushEnvironment: PushEnvironment = PushEnvironment.PRODUCTION,
+    private val config: PushClientConfig,
     private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
 ) {
     private val mutex = Mutex()
@@ -340,7 +344,7 @@ class PushTokenLifecycleManager(
         val alreadyRegistered =
             meta.lastRegisteredUserId == session.userId &&
                 meta.lastRegisteredToken == token &&
-                meta.lastRegisteredAppVersion == appVersionName &&
+                meta.lastRegisteredAppVersion == config.appVersionName &&
                 meta.pendingCleanupToken == null
         if (alreadyRegistered) {
             _state.value = _state.value.copy(isRegisteredForActiveSession = true, lastError = null)
@@ -350,10 +354,10 @@ class PushTokenLifecycleManager(
             PushTokenRegistrationRequest(
                 platform = PushPlatform.ANDROID,
                 provider = PushProvider.FCM,
-                environment = pushEnvironment,
+                environment = config.pushEnvironment,
                 token = token,
                 deviceIdHash = PushTokenSecurity.sha256Hex(meta.installationId),
-                appVersion = appVersionName,
+                appVersion = config.appVersionName,
             )
         return when (val outcome = remote.registerPushToken(session.accessToken, request)) {
             is ApiOutcome.Success -> {
@@ -361,7 +365,7 @@ class PushTokenLifecycleManager(
                     it.copy(
                         lastRegisteredUserId = session.userId,
                         lastRegisteredToken = token,
-                        lastRegisteredAppVersion = appVersionName,
+                        lastRegisteredAppVersion = config.appVersionName,
                         pendingCleanupToken = null,
                     )
                 }

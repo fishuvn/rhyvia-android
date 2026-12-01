@@ -63,11 +63,15 @@ data class ProfileHubCallbacks(
     val onRefreshContributions: () -> Unit,
 )
 
+data class ProfileHubState(
+    val notifications: NotificationsUiState,
+    val push: PushLifecycleUiState,
+    val contributions: VenueContributionsUiState,
+)
+
 @Composable
 fun ProfileNotificationsAndContributionsScreen(
-    notificationsState: NotificationsUiState,
-    pushState: PushLifecycleUiState,
-    contributionsState: VenueContributionsUiState,
+    state: ProfileHubState,
     callbacks: ProfileHubCallbacks,
     initialTab: ProfileHubTab = ProfileHubTab.INBOX,
     modifier: Modifier = Modifier,
@@ -89,7 +93,7 @@ fun ProfileNotificationsAndContributionsScreen(
         )
         ProfileTabSelector(
             activeTab = activeTab,
-            unreadCount = notificationsState.unreadCount,
+            unreadCount = state.notifications.unreadCount,
             onSelect = { selected ->
                 activeTab = selected
                 if (selected == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
@@ -98,13 +102,13 @@ fun ProfileNotificationsAndContributionsScreen(
         when (activeTab) {
             ProfileHubTab.INBOX ->
                 NotificationsInboxSection(
-                    state = notificationsState,
+                    state = state.notifications,
                     callbacks = callbacks,
                 )
             ProfileHubTab.PREFERENCES ->
                 NotificationPreferencesSection(
-                    state = notificationsState,
-                    pushState = pushState,
+                    state = state.notifications,
+                    pushState = state.push,
                     onRequestPermission = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -116,7 +120,7 @@ fun ProfileNotificationsAndContributionsScreen(
                 )
             ProfileHubTab.CONTRIBUTIONS ->
                 ContributionsHistorySection(
-                    state = contributionsState,
+                    state = state.contributions,
                     onRefresh = callbacks.onRefreshContributions,
                 )
         }
@@ -147,35 +151,43 @@ private fun ProfileTabSelector(
 }
 
 @Composable
+private fun InboxFilterToolbar(
+    state: NotificationsUiState,
+    callbacks: ProfileHubCallbacks,
+) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !state.unreadOnlyFilter,
+                onClick = { callbacks.onRefreshInbox(false) },
+                label = { Text("All") },
+            )
+            FilterChip(
+                selected = state.unreadOnlyFilter,
+                onClick = { callbacks.onRefreshInbox(true) },
+                label = { Text("Unread") },
+            )
+        }
+        TextButton(
+            onClick = callbacks.onMarkAllRead,
+            enabled = state.unreadCount > 0 && !state.isMarkingAllRead,
+        ) {
+            Text(if (state.isMarkingAllRead) "Marking..." else "Mark all read")
+        }
+    }
+}
+
+@Composable
 private fun NotificationsInboxSection(
     state: NotificationsUiState,
     callbacks: ProfileHubCallbacks,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !state.unreadOnlyFilter,
-                    onClick = { callbacks.onRefreshInbox(false) },
-                    label = { Text("All") },
-                )
-                FilterChip(
-                    selected = state.unreadOnlyFilter,
-                    onClick = { callbacks.onRefreshInbox(true) },
-                    label = { Text("Unread") },
-                )
-            }
-            TextButton(
-                onClick = callbacks.onMarkAllRead,
-                enabled = state.unreadCount > 0 && !state.isMarkingAllRead,
-            ) {
-                Text(if (state.isMarkingAllRead) "Marking..." else "Mark all read")
-            }
-        }
+        InboxFilterToolbar(state = state, callbacks = callbacks)
         state.staleBanner?.let { banner -> StatusPill(label = banner, tone = StatusTone.WARNING) }
         state.error?.let { err ->
             Card(modifier = Modifier.fillMaxWidth()) {

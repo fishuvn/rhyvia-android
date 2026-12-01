@@ -35,6 +35,7 @@ import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.model.VenueChangeRequestType
 import app.rhyvia.android.notifications.NotificationsViewModel
 import app.rhyvia.android.notifications.ProfileHubCallbacks
+import app.rhyvia.android.notifications.ProfileHubState
 import app.rhyvia.android.notifications.ProfileNotificationsAndContributionsScreen
 import app.rhyvia.android.venue.VenueDiscoveryCallbacks
 import app.rhyvia.android.venue.VenueDiscoveryScreen
@@ -152,9 +153,12 @@ private fun ProfileHubRoute(
     val pushState by notificationsViewModel.pushState.collectAsStateWithLifecycle()
     val contributionsState by contributionsViewModel.uiState.collectAsStateWithLifecycle()
     ProfileNotificationsAndContributionsScreen(
-        notificationsState = notificationsState,
-        pushState = pushState,
-        contributionsState = contributionsState,
+        state =
+            ProfileHubState(
+                notifications = notificationsState,
+                push = pushState,
+                contributions = contributionsState,
+            ),
         callbacks =
             ProfileHubCallbacks(
                 onRefreshInbox = { unreadOnly -> notificationsViewModel.refresh(unreadOnly) },

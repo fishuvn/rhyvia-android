@@ -70,48 +70,49 @@ class M4ApiClientsTest {
         }
     }
 
+    private fun buildContributionEngine(captured: MutableList<Pair<HttpMethod, String>>): MockEngine =
+        MockEngine { req ->
+            captured += req.method to req.url.encodedPathAndQuery
+            assertThat(req.headers["apikey"]).isEqualTo("test-anon-key")
+            assertThat(req.headers[HttpHeaders.Authorization]).isEqualTo("Bearer user-jwt")
+            when {
+                req.url.encodedPath.endsWith("/rpc/confirm_cabinet_working") ->
+                    respond(
+                        content = "\"2026-12-01T15:00:00Z\"",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                req.url.encodedPath.endsWith("/rest/v1/problem_reports") ->
+                    respond(
+                        content =
+                            """[{"id":"33333333-3333-4333-8333-333333333333",""" +
+                                """"venue_id":"11111111-1111-4111-8111-111111111111",""" +
+                                """"category":"hardware_issue","severity":"high","title":"Stuck key",""" +
+                                """"description":"Key 2 sticks.","status":"open",""" +
+                                """"created_at":"2026-12-01T15:00:00Z"}]""",
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                req.url.encodedPath.endsWith("/rest/v1/venue_change_requests") ->
+                    respond(
+                        content =
+                            """[{"id":"44444444-4444-4444-8444-444444444444",""" +
+                                """"request_type":"update_venue",""" +
+                                """"venue_id":"11111111-1111-4111-8111-111111111111",""" +
+                                """"reason":"Updated hours","status":"pending",""" +
+                                """"created_at":"2026-12-01T15:00:00Z"}]""",
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                else -> respond(content = "{}", status = HttpStatusCode.NotFound)
+            }
+        }
+
     @Test
     fun `contribution client sends exact RPC and REST payloads with auth headers`() =
         runTest {
             val captured = mutableListOf<Pair<HttpMethod, String>>()
-            val engine =
-                MockEngine { req ->
-                    captured += req.method to req.url.encodedPathAndQuery
-                    assertThat(req.headers["apikey"]).isEqualTo("test-anon-key")
-                    assertThat(req.headers[HttpHeaders.Authorization]).isEqualTo("Bearer user-jwt")
-                    when {
-                        req.url.encodedPath.endsWith("/rpc/confirm_cabinet_working") ->
-                            respond(
-                                content = "\"2026-12-01T15:00:00Z\"",
-                                status = HttpStatusCode.OK,
-                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
-                            )
-                        req.url.encodedPath.endsWith("/rest/v1/problem_reports") ->
-                            respond(
-                                content =
-                                    """[{"id":"33333333-3333-4333-8333-333333333333",""" +
-                                        """"venue_id":"11111111-1111-4111-8111-111111111111",""" +
-                                        """"category":"hardware_issue","severity":"high","title":"Stuck key",""" +
-                                        """"description":"Key 2 sticks.","status":"open",""" +
-                                        """"created_at":"2026-12-01T15:00:00Z"}]""",
-                                status = HttpStatusCode.Created,
-                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
-                            )
-                        req.url.encodedPath.endsWith("/rest/v1/venue_change_requests") ->
-                            respond(
-                                content =
-                                    """[{"id":"44444444-4444-4444-8444-444444444444",""" +
-                                        """"request_type":"update_venue",""" +
-                                        """"venue_id":"11111111-1111-4111-8111-111111111111",""" +
-                                        """"reason":"Updated hours","status":"pending",""" +
-                                        """"created_at":"2026-12-01T15:00:00Z"}]""",
-                                status = HttpStatusCode.Created,
-                                headers = headersOf(HttpHeaders.ContentType, "application/json"),
-                            )
-                        else -> respond(content = "{}", status = HttpStatusCode.NotFound)
-                    }
-                }
-            val client = ContributionApiClient(HttpClient(engine), env, "0.4.0")
+            val client = ContributionApiClient(HttpClient(buildContributionEngine(captured)), env, "0.4.0")
             val cabRes = client.confirmCabinetWorking("user-jwt", "22222222-2222-4222-8222-222222222222")
             assertThat(cabRes).isInstanceOf(ApiOutcome.Success::class.java)
 

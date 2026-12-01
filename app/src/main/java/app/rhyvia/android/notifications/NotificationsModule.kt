@@ -53,8 +53,7 @@ object NotificationsModule {
             tokenProvider = tokenProvider,
             permissionInspector = permissionInspector,
             metadataStore = metadataStore,
-            appVersionName = appVersionName,
-            pushEnvironment = env,
+            config = PushClientConfig(appVersionName = appVersionName, pushEnvironment = env),
         )
     }
 }

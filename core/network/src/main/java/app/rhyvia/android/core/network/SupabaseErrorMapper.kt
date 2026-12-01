@@ -56,6 +56,13 @@ object SupabaseErrorMapper {
         upperMessage: String,
         retryAfterSeconds: Int?,
     ): AppError? =
+        mapAuthAndThrottleSignal(upperMessage, retryAfterSeconds)
+            ?: mapConstraintAndAccessSignal(pgCode, upperMessage)
+
+    private fun mapAuthAndThrottleSignal(
+        upperMessage: String,
+        retryAfterSeconds: Int?,
+    ): AppError? =
         when {
             upperMessage.contains("UNAUTHENTICATED") ->
                 AppError(
@@ -83,6 +90,14 @@ object SupabaseErrorMapper {
                     retryable = true,
                     retryAfterSeconds = retryAfterSeconds ?: 60,
                 )
+            else -> null
+        }
+
+    private fun mapConstraintAndAccessSignal(
+        pgCode: String?,
+        upperMessage: String,
+    ): AppError? =
+        when {
             pgCode == "23505" ->
                 AppError(
                     code = CanonicalErrorCode.CONFLICT,

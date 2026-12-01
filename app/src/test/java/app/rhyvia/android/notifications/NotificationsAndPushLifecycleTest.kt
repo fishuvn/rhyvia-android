@@ -131,8 +131,7 @@ class NotificationsAndPushLifecycleTest {
                             override fun currentStatus(): PushPermissionStatus = permStatus
                         },
                     metadataStore = metaStore,
-                    appVersionName = "0.4.0",
-                    pushEnvironment = PushEnvironment.SANDBOX,
+                    config = PushClientConfig(appVersionName = "0.4.0", pushEnvironment = PushEnvironment.SANDBOX),
                     clockEpochSec = { 1_000_000L },
                 )
 

@@ -197,24 +197,27 @@ data class VenueChangeRequestDraft(
         }
     }
 
-    private fun validateCreateAndBounds(norm: VenueChangePayload): String? {
-        val lat = norm.lat
-        val lng = norm.lng
-        val badCoords =
-            (lat != null && (!lat.isFinite() || lat !in -90.0..90.0)) ||
-                (lng != null && (!lng.isFinite() || lng !in -180.0..180.0))
-        val badCountry = norm.countryCode != null && !COUNTRY_CODE_RE.matches(norm.countryCode)
-        val missingCreateFields =
-            requestType == VenueChangeRequestType.CREATE_VENUE &&
-                (
-                    norm.name == null || norm.address == null || norm.city == null ||
-                        norm.countryCode == null || lat == null || lng == null
-                )
+    private fun validateCreateAndBounds(norm: VenueChangePayload): String? =
+        validateCoordinatesAndCountry(norm) ?: validateCreateFields(norm)
+
+    private fun validateCoordinatesAndCountry(norm: VenueChangePayload): String? {
+        val latBad = norm.lat?.let { !it.isFinite() || it !in -90.0..90.0 } == true
+        val lngBad = norm.lng?.let { !it.isFinite() || it !in -180.0..180.0 } == true
+        val countryBad = norm.countryCode?.let { !COUNTRY_CODE_RE.matches(it) } == true
         return when {
-            badCoords -> "Latitude/longitude coordinates are out of range."
-            badCountry -> "Country code must be a 2-letter ISO code (e.g. JP, VN, US)."
-            missingCreateFields -> "New venue requests require name, address, city, country code, and coordinates."
+            latBad || lngBad -> "Latitude/longitude coordinates are out of range."
+            countryBad -> "Country code must be a 2-letter ISO code (e.g. JP, VN, US)."
             else -> null
+        }
+    }
+
+    private fun validateCreateFields(norm: VenueChangePayload): String? {
+        if (requestType != VenueChangeRequestType.CREATE_VENUE) return null
+        val required = listOf<Any?>(norm.name, norm.address, norm.city, norm.countryCode, norm.lat, norm.lng)
+        return if (required.any { it == null }) {
+            "New venue requests require name, address, city, country code, and coordinates."
+        } else {
+            null
         }
     }
 
