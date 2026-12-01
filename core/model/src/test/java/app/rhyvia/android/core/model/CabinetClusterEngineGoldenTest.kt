@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
+import java.security.MessageDigest
 
 @Serializable
 private data class GoldenConstants(
@@ -79,11 +80,17 @@ class CabinetClusterEngineGoldenTest {
     private val json = Json { ignoreUnknownKeys = false }
 
     private fun loadFixture(): GoldenFixtureFile {
-        val stream =
+        val bytes =
             requireNotNull(
                 javaClass.classLoader?.getResourceAsStream("fixtures/venue-clustering-golden.v1.json"),
-            ) { "Missing shared golden fixture fixtures/venue-clustering-golden.v1.json" }
-        return json.decodeFromString(GoldenFixtureFile.serializer(), stream.bufferedReader().readText())
+            ) { "Missing shared golden fixture fixtures/venue-clustering-golden.v1.json" }.readBytes()
+        val digest =
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+        assertThat(digest).isEqualTo("3c0651c9c58ad2e967b62590007ce80209e4b73bbef9981593c14b0c91d82c4c")
+        return json.decodeFromString(GoldenFixtureFile.serializer(), bytes.decodeToString())
     }
 
     @Test

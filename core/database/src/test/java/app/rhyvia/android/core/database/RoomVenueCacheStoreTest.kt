@@ -1,6 +1,7 @@
 package app.rhyvia.android.core.database
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rhyvia.android.core.model.CabinetCondition
@@ -173,4 +174,67 @@ class RoomVenueCacheStoreTest {
             assertThat(rawRow.payloadJson).doesNotContain("reporter_id")
             assertThat(rawRow.payloadJson).doesNotContain("uploaded_by")
         }
+
+    @Test
+    fun `MIGRATION_2_3 preserves existing v2 games and account profile while creating v3 venue tables`() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "rhyvia-migration-2-3-test.db"
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
+            dbFile.delete()
+
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+                seedV2SchemaAndRows(sqlite)
+            }
+
+            val migrated =
+                Room
+                    .databaseBuilder(context, RhyviaDatabase::class.java, dbName)
+                    .addMigrations(RhyviaMigrations.MIGRATION_2_3)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val dao = migrated.cacheDao()
+                assertThat(dao.getGames().map { it.slug }).containsExactly("maimai-dx")
+                assertThat(dao.getAccountProfile("u1")?.username).isEqualTo("tester")
+
+                val migratedStore = RoomVenueCacheStore(migrated)
+                migratedStore.saveViewportVenues(listOf(makeSummary(1)), 1_000L, 1_000L)
+                assertThat(migratedStore.countViewportVenues()).isEqualTo(1)
+            } finally {
+                migrated.close()
+                context.deleteDatabase(dbName)
+            }
+        }
+
+    private fun seedV2SchemaAndRows(sqlite: SQLiteDatabase) {
+        val ddlStatements =
+            listOf(
+                "CREATE TABLE cached_games (id TEXT NOT NULL PRIMARY KEY, slug TEXT NOT NULL, name TEXT NOT NULL, " +
+                    "shortName TEXT NOT NULL, publisher TEXT NOT NULL, accentColor TEXT, isActive INTEGER NOT NULL, " +
+                    "sortOrder INTEGER NOT NULL, createdAt TEXT, cachedAtEpochMs INTEGER NOT NULL, " +
+                    "fetchedAtEpochMs INTEGER NOT NULL)",
+                "CREATE TABLE cached_recent_songs (id TEXT NOT NULL PRIMARY KEY, gameId TEXT NOT NULL, " +
+                    "gameSlug TEXT NOT NULL, gameName TEXT NOT NULL, externalId TEXT, title TEXT NOT NULL, " +
+                    "artist TEXT NOT NULL, genre TEXT NOT NULL, bpmText TEXT, versionAdded TEXT, releaseDate TEXT, " +
+                    "jacketUrl TEXT, youtubeUrl TEXT, isLocked INTEGER NOT NULL, maxLevel REAL, minLevel REAL, " +
+                    "lastAccessedAtEpochMs INTEGER NOT NULL, fetchedAtEpochMs INTEGER NOT NULL)",
+                "CREATE TABLE cached_song_charts (id TEXT NOT NULL PRIMARY KEY, songId TEXT NOT NULL, " +
+                    "chartType TEXT NOT NULL, difficulty TEXT NOT NULL, levelDisplay TEXT NOT NULL, " +
+                    "levelValue REAL, noteDesigner TEXT, totalNotes INTEGER, youtubeUrl TEXT, " +
+                    "FOREIGN KEY(songId) REFERENCES cached_recent_songs(id) ON DELETE CASCADE)",
+                "CREATE INDEX index_cached_song_charts_songId ON cached_song_charts(songId)",
+                "CREATE TABLE cached_recent_venues (id TEXT NOT NULL PRIMARY KEY, slug TEXT NOT NULL, " +
+                    "name TEXT NOT NULL, city TEXT NOT NULL, countryCode TEXT NOT NULL, payloadJson TEXT NOT NULL, " +
+                    "lastViewedAtEpochMs INTEGER NOT NULL)",
+                "CREATE TABLE cached_account_profile (userId TEXT NOT NULL PRIMARY KEY, username TEXT NOT NULL, " +
+                    "displayName TEXT, role TEXT NOT NULL, isBanned INTEGER NOT NULL, " +
+                    "cachedAtEpochMs INTEGER NOT NULL)",
+                "INSERT INTO cached_games VALUES ('g1','maimai-dx','maimai DX','maimai','SEGA',NULL,1,1,NULL,100,100)",
+                "INSERT INTO cached_account_profile VALUES ('u1','tester','Tester','user',0,100)",
+            )
+        ddlStatements.forEach(sqlite::execSQL)
+        sqlite.version = 2
+    }
 }

@@ -16,6 +16,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.security.MessageDigest
 
 class VenueApiClientTest {
     private val env =
@@ -27,10 +28,27 @@ class VenueApiClientTest {
             oauthCallbackScheme = "rhyvia",
         )
 
-    private fun readFixture(name: String): String =
-        requireNotNull(javaClass.classLoader?.getResourceAsStream("fixtures/$name")) {
-            "Missing fixture fixtures/$name"
-        }.bufferedReader().readText()
+    private val expectedFixtureChecksums =
+        mapOf(
+            "venues-bounds.v1.json" to "ac932a16c41ae8a2305ed4ae73bd765f91cb2d200d6ea974820bf7551989a2f6",
+            "venue-detail.v1.json" to "96ee0d8ff6646f4ecd7bbd3649566857d4396b1915578bccaf108560505875a5",
+        )
+
+    private fun readFixture(name: String): String {
+        val bytes =
+            requireNotNull(javaClass.classLoader?.getResourceAsStream("fixtures/$name")) {
+                "Missing fixture fixtures/$name"
+            }.readBytes()
+        expectedFixtureChecksums[name]?.let { expectedHash ->
+            val digest =
+                MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+            assertThat(digest).isEqualTo(expectedHash)
+        }
+        return bytes.decodeToString()
+    }
 
     @Test
     fun `decodes shared venues-bounds_v1_json fixture, sends all M3 query params, and parses Cache-Control`() =

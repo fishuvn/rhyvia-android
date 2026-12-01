@@ -2,6 +2,7 @@ package app.rhyvia.android.venue
 
 import app.rhyvia.android.core.database.VenueCacheStore
 import app.rhyvia.android.core.model.AppError
+import app.rhyvia.android.core.model.CanonicalErrorCode
 import app.rhyvia.android.core.model.MapStylesConfig
 import app.rhyvia.android.core.model.PublicVenueDetailResponse
 import app.rhyvia.android.core.model.VenueBoundsQuery
@@ -110,6 +111,12 @@ class DefaultVenueRepository
                     )
                 }
                 is ApiOutcome.Failure -> {
+                    val skipOfflineCache =
+                        outcome.error.code == CanonicalErrorCode.RATE_LIMITED ||
+                            outcome.error.code == CanonicalErrorCode.VALIDATION_ERROR
+                    if (skipOfflineCache) {
+                        return VenueListLoadResult.Failure(outcome.error)
+                    }
                     val cached = cache.queryViewportVenues(normalized, nowEpochMs = clockEpochMs())
                     if (cached.venues.isNotEmpty()) {
                         VenueListLoadResult.CachedFallback(
@@ -151,6 +158,12 @@ class DefaultVenueRepository
                     )
                 }
                 is ApiOutcome.Failure -> {
+                    val skipOfflineCache =
+                        outcome.error.code == CanonicalErrorCode.RATE_LIMITED ||
+                            outcome.error.code == CanonicalErrorCode.VALIDATION_ERROR
+                    if (skipOfflineCache) {
+                        return VenueListLoadResult.Failure(outcome.error)
+                    }
                     val cached = cache.queryNearbyVenues(normalized, nowEpochMs = clockEpochMs())
                     if (cached.venues.isNotEmpty()) {
                         VenueListLoadResult.CachedFallback(

@@ -264,7 +264,7 @@ object CabinetClusterEngine {
 
         val failsPrecheck =
             (verifiedOnly && !venue.isVerified) ||
-                (statusFilter != null && statusFilter != "all" && venue.status.wireValue != statusFilter)
+                (!statusFilter.isNullOrEmpty() && statusFilter != "all" && venue.status.wireValue != statusFilter)
         if (failsPrecheck) {
             return EffectiveCabinetResult(
                 included = false,
