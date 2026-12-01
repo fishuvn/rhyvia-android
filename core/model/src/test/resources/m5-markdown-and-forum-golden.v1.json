@@ -1,0 +1,118 @@
+{
+  "version": "1",
+  "markdownCases": [
+    {
+      "name": "heading_bold_inline_code_and_safe_https_link",
+      "input": "## Arcade Notes\n\nCheck **cabinet `A1`** at [RHYVIA](https://rhyvia.app/venues/dream-games).",
+      "expectedBlockTypes": ["heading", "paragraph"],
+      "expectedSafeLinks": ["https://rhyvia.app/venues/dream-games"],
+      "expectedPlainTextContains": ["Arcade Notes", "cabinet", "A1", "RHYVIA"],
+      "forbiddenPlainTextContains": ["javascript:", "<script>"]
+    },
+    {
+      "name": "raw_html_stays_literal_text_never_executed",
+      "input": "<script>alert(1)</script> and <img src=x onerror=alert(2)>",
+      "expectedBlockTypes": ["paragraph"],
+      "expectedSafeLinks": [],
+      "expectedPlainTextContains": ["<script>alert(1)</script>", "<img src=x onerror=alert(2)>"],
+      "forbiddenPlainTextContains": []
+    },
+    {
+      "name": "unsafe_schemes_demoted_to_plain_label_only",
+      "input": "[js](javascript:alert(1)) [data](data:text/html,hi) [file](file:///etc/passwd) [vb](vbscript:msgbox(1)) [rel](//evil.example/a)",
+      "expectedBlockTypes": ["paragraph"],
+      "expectedSafeLinks": [],
+      "expectedPlainTextContains": ["js", "data", "file", "vb", "rel"],
+      "forbiddenPlainTextContains": ["javascript:", "data:", "file:", "vbscript:", "evil.example"]
+    },
+    {
+      "name": "credentials_backslash_and_whitespace_urls_rejected",
+      "input": "[creds](https://user:pass@rhyvia.app/x) [bs](https://rhyvia.app\\evil) [ws](https://rhyvia.app/a b)",
+      "expectedBlockTypes": ["paragraph"],
+      "expectedSafeLinks": [],
+      "expectedPlainTextContains": ["creds", "bs", "ws"],
+      "forbiddenPlainTextContains": ["user:pass", "rhyvia.app"]
+    },
+    {
+      "name": "list_and_fenced_codeblock",
+      "input": "- First item\n* Second item\n\n```kt\nval score = 1010000\n```",
+      "expectedBlockTypes": ["list", "codeblock"],
+      "expectedSafeLinks": [],
+      "expectedPlainTextContains": ["First item", "Second item", "val score = 1010000"],
+      "forbiddenPlainTextContains": []
+    },
+    {
+      "name": "balanced_parens_in_safe_url",
+      "input": "See [Wiki](https://en.wikipedia.org/wiki/Maimai_(video_game))",
+      "expectedBlockTypes": ["paragraph"],
+      "expectedSafeLinks": ["https://en.wikipedia.org/wiki/Maimai_(video_game)"],
+      "expectedPlainTextContains": ["Wiki"],
+      "forbiddenPlainTextContains": []
+    },
+    {
+      "name": "malformed_unclosed_delimiters_never_crash",
+      "input": "**unclosed bold `unclosed code [broken](https://rhyvia.app\n```\nunclosed fence",
+      "expectedBlockTypes": ["paragraph", "codeblock"],
+      "expectedSafeLinks": [],
+      "expectedPlainTextContains": ["unclosed bold", "unclosed fence"],
+      "forbiddenPlainTextContains": []
+    }
+  ],
+  "forumDeepLinkCases": [
+    {
+      "rawPath": "/forum/11111111-1111-4111-8111-111111111111",
+      "valid": true,
+      "threadId": "11111111-1111-4111-8111-111111111111",
+      "postId": null
+    },
+    {
+      "rawPath": "/forum/11111111-1111-4111-8111-111111111111?post=22222222-2222-4222-8222-222222222222",
+      "valid": true,
+      "threadId": "11111111-1111-4111-8111-111111111111",
+      "postId": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "rawPath": "/forum/not-a-uuid",
+      "valid": false,
+      "threadId": null,
+      "postId": null
+    },
+    {
+      "rawPath": "/forum/11111111-1111-4111-8111-111111111111?post=bad",
+      "valid": false,
+      "threadId": null,
+      "postId": null
+    },
+    {
+      "rawPath": "/forum/11111111-1111-4111-8111-111111111111?post=22222222-2222-4222-8222-222222222222&extra=1",
+      "valid": false,
+      "threadId": null,
+      "postId": null
+    },
+    {
+      "rawPath": "https://evil.example/forum/11111111-1111-4111-8111-111111111111",
+      "valid": false,
+      "threadId": null,
+      "postId": null
+    },
+    {
+      "rawPath": "/forum/11111111-1111-4111-8111-111111111111/../profile",
+      "valid": false,
+      "threadId": null,
+      "postId": null
+    },
+    {
+      "rawPath": "javascript:alert(1)",
+      "valid": false,
+      "threadId": null,
+      "postId": null
+    }
+  ],
+  "accountDeleteErrorCases": [
+    { "httpStatus": 401, "errorCode": "UNAUTHENTICATED", "expectedCanonical": "UNAUTHENTICATED", "expectedRetryable": false },
+    { "httpStatus": 400, "errorCode": "VALIDATION_ERROR", "expectedCanonical": "VALIDATION_ERROR", "expectedRetryable": false },
+    { "httpStatus": 409, "errorCode": "SOLE_ADMIN_BLOCKED", "expectedCanonical": "CONFLICT", "expectedRetryable": false },
+    { "httpStatus": 502, "errorCode": "PARTIAL_STORAGE_CLEANUP", "expectedCanonical": "UNAVAILABLE", "expectedRetryable": true },
+    { "httpStatus": 404, "errorCode": "NOT_FOUND", "expectedCanonical": "UNAVAILABLE", "expectedRetryable": true }
+  ]
+}

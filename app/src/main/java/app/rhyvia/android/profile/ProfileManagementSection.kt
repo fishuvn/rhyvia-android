@@ -1,0 +1,254 @@
+package app.rhyvia.android.profile
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.rhyvia.android.core.designsystem.components.StatusPill
+import app.rhyvia.android.core.designsystem.components.StatusTone
+import app.rhyvia.android.core.model.AccountDeletionContract
+import app.rhyvia.android.core.model.ProfileEditDraft
+
+data class ProfileAccountCallbacks(
+    val onRefreshProfile: () -> Unit,
+    val onUpdateDraft: ((ProfileEditDraft) -> ProfileEditDraft) -> Unit,
+    val onSaveProfile: () -> Unit,
+    val onSignOut: () -> Unit,
+    val onDeleteAccount: (String) -> Unit,
+)
+
+@Composable
+fun ProfileManagementSection(
+    state: ProfileAndAccountUiState,
+    callbacks: ProfileAccountCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        state.staleBanner?.let { StatusPill(label = it, tone = StatusTone.WARNING) }
+        AccountActionStatusBanner(state.accountActionState)
+
+        when {
+            state.isLoading && state.profile == null -> CircularProgressIndicator()
+            state.loadError != null && state.profile == null ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+                        Text(state.loadError.message, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = callbacks.onRefreshProfile) { Text("Retry") }
+                    }
+                }
+            state.draft != null -> {
+                ProfileEditorCard(
+                    state = state,
+                    draft = state.draft,
+                    callbacks = callbacks,
+                )
+                AccountLifecycleCard(
+                    actionState = state.accountActionState,
+                    onSignOut = callbacks.onSignOut,
+                    onRequestDelete = { showDeleteDialog = true },
+                )
+            }
+            else ->
+                Text(
+                    text = "Sign in to edit your profile, manage sessions, or request account deletion.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+        }
+    }
+
+    if (showDeleteDialog) {
+        DeleteAccountConfirmationDialog(
+            isWorking = state.accountActionState is AccountActionState.Working,
+            onConfirmDelete = { confirmation ->
+                callbacks.onDeleteAccount(confirmation)
+                showDeleteDialog = false
+            },
+            onDismiss = { showDeleteDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun AccountActionStatusBanner(actionState: AccountActionState) {
+    when (actionState) {
+        is AccountActionState.SignedOut ->
+            StatusPill(label = "Signed out and local account data cleared", tone = StatusTone.HEALTHY)
+        is AccountActionState.Deleted ->
+            StatusPill(label = "Account permanently deleted and local data cleared", tone = StatusTone.HEALTHY)
+        is AccountActionState.Failed ->
+            StatusPill(label = actionState.error.message, tone = StatusTone.CRITICAL)
+        AccountActionState.Idle, AccountActionState.Working -> Unit
+    }
+}
+
+@Composable
+private fun ProfileEditorCard(
+    state: ProfileAndAccountUiState,
+    draft: ProfileEditDraft,
+    callbacks: ProfileAccountCallbacks,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+            Text("Profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            state.profile?.let { prof ->
+                Text(
+                    text = "Role: ${prof.role} (managed by server)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedTextField(
+                value = draft.username,
+                onValueChange = { v -> callbacks.onUpdateDraft { it.copy(username = v) } },
+                label = { Text("Username (3-32 chars)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.displayName,
+                onValueChange = { v -> callbacks.onUpdateDraft { it.copy(displayName = v) } },
+                label = { Text("Display Name (optional, max 64)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.bio,
+                onValueChange = { v -> callbacks.onUpdateDraft { it.copy(bio = v) } },
+                label = { Text("Bio (optional, max 500)") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.homeCountry,
+                onValueChange = { v -> callbacks.onUpdateDraft { it.copy(homeCountry = v.uppercase().take(2)) } },
+                label = { Text("Home Country (2-letter ISO, e.g. JP)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ProfileSaveStatus(state.saveState)
+            Button(
+                onClick = callbacks.onSaveProfile,
+                enabled = state.saveState !is ProfileSaveState.Saving,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(if (state.saveState is ProfileSaveState.Saving) "Saving..." else "Save Profile")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileSaveStatus(saveState: ProfileSaveState) {
+    when (saveState) {
+        ProfileSaveState.Saved -> StatusPill(label = "Profile saved", tone = StatusTone.HEALTHY)
+        is ProfileSaveState.Failed -> StatusPill(label = saveState.error.message, tone = StatusTone.CRITICAL)
+        ProfileSaveState.Idle, ProfileSaveState.Saving -> Unit
+    }
+}
+
+@Composable
+private fun AccountLifecycleCard(
+    actionState: AccountActionState,
+    onSignOut: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val busy = actionState is AccountActionState.Working
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+            Text("Account & Session", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            OutlinedButton(
+                onClick = onSignOut,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text("Sign Out")
+            }
+            HorizontalDivider()
+            Text(
+                text = "Deleting your account permanently removes your profile, push tokens, and uploaded media. " +
+                    "Public forum posts and venue history remain attributed to Deleted User.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onRequestDelete,
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text("Delete Account")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAccountConfirmationDialog(
+    isWorking: Boolean,
+    onConfirmDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var typed by remember { mutableStateOf("") }
+    val confirmed = AccountDeletionContract.isConfirmationValid(typed)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Permanently Delete Account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "This action cannot be undone. Your account, saved profile, notifications, push tokens, " +
+                        "and uploaded media will be removed. Type DELETE to confirm.",
+                )
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    label = { Text("Type DELETE") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmDelete(typed) },
+                enabled = confirmed && !isWorking,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text(if (isWorking) "Deleting..." else "Confirm Delete")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}

@@ -191,7 +191,10 @@ class RoomVenueCacheStoreTest {
             val migrated =
                 Room
                     .databaseBuilder(context, RhyviaDatabase::class.java, dbName)
-                    .addMigrations(RhyviaDatabaseMigrations.MIGRATION_2_3)
+                    .addMigrations(
+                        RhyviaDatabaseMigrations.MIGRATION_2_3,
+                        RhyviaDatabaseMigrations.MIGRATION_3_4,
+                    )
                     .allowMainThreadQueries()
                     .build()
             try {
