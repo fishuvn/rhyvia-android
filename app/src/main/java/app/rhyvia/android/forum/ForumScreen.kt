@@ -37,10 +37,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
+import app.rhyvia.android.core.model.AbuseReportTargetType
 import app.rhyvia.android.core.model.ForumCategory
 import app.rhyvia.android.core.model.ForumPostItem
 import app.rhyvia.android.core.model.ForumReplyDraft
 import app.rhyvia.android.core.model.ForumSortOption
+import app.rhyvia.android.core.model.ForumThreadModerationPatch
 import app.rhyvia.android.core.model.ForumThreadSummary
 import kotlinx.coroutines.delay
 
@@ -105,9 +107,16 @@ private fun ForumDiscoveryScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
-            Button(onClick = onOpenNewThread, modifier = Modifier.heightIn(min = 48.dp)) {
+            Button(
+                onClick = onOpenNewThread,
+                enabled = !callbacks.accountSafety.isBanned,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text("New Thread")
             }
+        }
+        callbacks.accountSafety.restrictionBanner?.let { banner ->
+            StatusPill(label = banner, tone = StatusTone.CRITICAL)
         }
         ForumFilterHeader(state = state, callbacks = callbacks)
         state.staleBanner?.let { StatusPill(label = it, tone = StatusTone.WARNING) }
@@ -290,7 +299,7 @@ private fun ForumThreadDetailScreen(
         )
         if (detail.thread != null && replyDraft != null) {
             ReplyComposerBar(
-                isLocked = detail.thread.isLocked || detail.thread.isHidden,
+                isLocked = detail.thread.isLocked || detail.thread.isHidden || callbacks.accountSafety.isBanned,
                 draft = replyDraft,
                 writeState = replyWriteState,
                 onUpdateDraft = callbacks.onUpdateReplyDraft,
@@ -318,9 +327,15 @@ private fun ForumThreadDetailContent(
             }
         detail.thread != null ->
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = modifier) {
-                item(key = "thread_op") { ThreadOriginalPostCard(detail.thread) }
+                item(key = "thread_op") {
+                    ThreadOriginalPostCard(thread = detail.thread, callbacks = callbacks)
+                }
                 items(detail.posts, key = { it.id }) { post ->
-                    ForumPostCard(post = post, isHighlighted = post.id == detail.highlightedPostId)
+                    ForumPostCard(
+                        post = post,
+                        isHighlighted = post.id == detail.highlightedPostId,
+                        callbacks = callbacks,
+                    )
                 }
                 if (detail.hasMorePosts) {
                     item(key = "load_more_posts") {
@@ -338,9 +353,17 @@ private fun ForumThreadDetailContent(
 }
 
 @Composable
-private fun ThreadOriginalPostCard(thread: ForumThreadSummary) {
+private fun ThreadOriginalPostCard(
+    thread: ForumThreadSummary,
+    callbacks: ForumCallbacks,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (thread.isPinned) StatusPill(label = "Pinned", tone = StatusTone.HEALTHY)
+                if (thread.isLocked) StatusPill(label = "Locked", tone = StatusTone.WARNING)
+                if (thread.isHidden) StatusPill(label = "Hidden", tone = StatusTone.CRITICAL)
+            }
             Text(thread.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 text = "${thread.author.displayLabel} · ${thread.createdAt}",
@@ -349,7 +372,62 @@ private fun ThreadOriginalPostCard(thread: ForumThreadSummary) {
             )
             HorizontalDivider()
             SafeMarkdownBody(markdown = thread.body)
+            ThreadModerationActionsRow(thread = thread, callbacks = callbacks)
         }
+    }
+}
+
+@Composable
+private fun ThreadModerationActionsRow(
+    thread: ForumThreadSummary,
+    callbacks: ForumCallbacks,
+) {
+    val safety = callbacks.accountSafety
+    var pendingPatch by remember { mutableStateOf<Pair<String, ForumThreadModerationPatch>?>(null) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
+        if (safety.canSubmitAbuseReport && !thread.isHidden) {
+            TextButton(
+                onClick = { callbacks.onReportTarget(AbuseReportTargetType.THREAD, thread.id, !thread.isHidden) },
+            ) { Text("Report") }
+        }
+        if (safety.canModerateForum) {
+            TextButton(
+                onClick = {
+                    callbacks.onModerateThread(thread.id, ForumThreadModerationPatch(isPinned = !thread.isPinned))
+                },
+            ) { Text(if (thread.isPinned) "Unpin" else "Pin") }
+            TextButton(
+                onClick = {
+                    val label = if (thread.isLocked) "Unlock this thread?" else "Lock this thread?"
+                    pendingPatch = label to ForumThreadModerationPatch(isLocked = !thread.isLocked)
+                },
+            ) { Text(if (thread.isLocked) "Unlock" else "Lock") }
+            TextButton(
+                onClick = {
+                    val label = if (thread.isHidden) "Unhide this thread?" else "Hide this thread?"
+                    pendingPatch = label to ForumThreadModerationPatch(isHidden = !thread.isHidden)
+                },
+            ) { Text(if (thread.isHidden) "Unhide" else "Hide") }
+        }
+    }
+    pendingPatch?.let { (prompt, patch) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingPatch = null },
+            title = { Text(prompt) },
+            text = { Text("Server moderation permissions are re-verified before this change takes effect.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        callbacks.onModerateThread(thread.id, patch)
+                        pendingPatch = null
+                    },
+                ) { Text("Confirm") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPatch = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -357,6 +435,7 @@ private fun ThreadOriginalPostCard(thread: ForumThreadSummary) {
 private fun ForumPostCard(
     post: ForumPostItem,
     isHighlighted: Boolean,
+    callbacks: ForumCallbacks,
 ) {
     val border = if (isHighlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     val colors =
@@ -367,10 +446,7 @@ private fun ForumPostCard(
         }
     Card(border = border, colors = colors, modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = post.author.displayLabel,
                     style = MaterialTheme.typography.labelMedium,
@@ -382,11 +458,49 @@ private fun ForumPostCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (isHighlighted) {
-                StatusPill(label = "Linked reply", tone = StatusTone.HEALTHY)
-            }
+            if (isHighlighted) StatusPill(label = "Linked reply", tone = StatusTone.HEALTHY)
+            if (post.isHidden) StatusPill(label = "Hidden by moderator", tone = StatusTone.CRITICAL)
             SafeMarkdownBody(markdown = post.body)
+            PostModerationActionsRow(post = post, callbacks = callbacks)
         }
+    }
+}
+
+@Composable
+private fun PostModerationActionsRow(
+    post: ForumPostItem,
+    callbacks: ForumCallbacks,
+) {
+    val safety = callbacks.accountSafety
+    var confirmHideToggle by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (safety.canSubmitAbuseReport && !post.isHidden) {
+            TextButton(
+                onClick = { callbacks.onReportTarget(AbuseReportTargetType.POST, post.id, !post.isHidden) },
+            ) { Text("Report") }
+        }
+        if (safety.canModerateForum) {
+            TextButton(onClick = { confirmHideToggle = true }) {
+                Text(if (post.isHidden) "Unhide Reply" else "Hide Reply")
+            }
+        }
+    }
+    if (confirmHideToggle) {
+        val title = if (post.isHidden) "Restore hidden reply?" else "Hide this reply?"
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmHideToggle = false },
+            title = { Text(title) },
+            text = { Text("Server moderation permissions are re-verified before updating reply visibility.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        callbacks.onModeratePost(post.id, !post.isHidden)
+                        confirmHideToggle = false
+                    },
+                ) { Text("Confirm") }
+            },
+            dismissButton = { TextButton(onClick = { confirmHideToggle = false }) { Text("Cancel") } },
+        )
     }
 }
 

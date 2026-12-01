@@ -124,4 +124,17 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideAccountLifecycleSource(client: ProfileAndAccountApiClient): AccountLifecycleRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideModerationApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): ModerationApiClient = ModerationApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideModerationRemoteDataSource(client: ModerationApiClient): ModerationRemoteDataSource = client
 }

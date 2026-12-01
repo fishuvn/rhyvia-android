@@ -104,13 +104,28 @@ object SupabaseErrorMapper {
                     message = "This submission was already received.",
                     retryable = false,
                 )
-            pgCode == "42501" || upperMessage.contains("FORBIDDEN") ->
+            upperMessage.contains("STALE_REVISION") ->
+                AppError(
+                    code = CanonicalErrorCode.CONFLICT,
+                    message = "Venue changed since this request was submitted. Review latest state or Force Apply.",
+                    retryable = false,
+                )
+            upperMessage.contains("ALREADY_REVIEWED") ->
+                AppError(
+                    code = CanonicalErrorCode.CONFLICT,
+                    message = "This item has already been reviewed by another moderator.",
+                    retryable = false,
+                )
+            pgCode == "42501" ||
+                upperMessage.contains("FORBIDDEN") ||
+                upperMessage.contains("CANNOT_BAN_SELF") ->
                 AppError(
                     code = CanonicalErrorCode.FORBIDDEN,
                     message = "You do not have permission for this action.",
                     retryable = false,
                 )
-            upperMessage.contains("CABINET_VENUE_MISMATCH") ||
+            upperMessage.contains("REVIEW_NOTE_REQUIRED") ||
+                upperMessage.contains("CABINET_VENUE_MISMATCH") ||
                 upperMessage.contains("VALIDATION_ERROR") ||
                 pgCode == "23514" ||
                 pgCode == "22P02" ->

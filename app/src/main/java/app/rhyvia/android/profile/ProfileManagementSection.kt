@@ -147,10 +147,17 @@ private fun ProfileEditorCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            val isSuspended = state.profile?.isBanned == true
+            if (isSuspended) {
+                StatusPill(
+                    label = "Account suspended — profile editing is disabled (read-only mode).",
+                    tone = StatusTone.CRITICAL,
+                )
+            }
             ProfileSaveStatus(state.saveState)
             Button(
                 onClick = callbacks.onSaveProfile,
-                enabled = state.saveState !is ProfileSaveState.Saving,
+                enabled = !isSuspended && state.saveState !is ProfileSaveState.Saving,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text(if (state.saveState is ProfileSaveState.Saving) "Saving..." else "Save Profile")
