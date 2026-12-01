@@ -2,6 +2,8 @@ package app.rhyvia.android.forum
 
 import app.rhyvia.android.core.auth.StoredAuthSession
 import app.rhyvia.android.core.database.ForumCacheStore
+import app.rhyvia.android.core.model.AbuseReportTargetType
+import app.rhyvia.android.core.model.AccountSafetyCapabilities
 import app.rhyvia.android.core.model.AppError
 import app.rhyvia.android.core.model.CanonicalErrorCode
 import app.rhyvia.android.core.model.CanonicalForumCategories
@@ -10,6 +12,7 @@ import app.rhyvia.android.core.model.ForumPostItem
 import app.rhyvia.android.core.model.ForumReplyDraft
 import app.rhyvia.android.core.model.ForumSortOption
 import app.rhyvia.android.core.model.ForumThreadDraft
+import app.rhyvia.android.core.model.ForumThreadModerationPatch
 import app.rhyvia.android.core.model.ForumThreadSummary
 import app.rhyvia.android.core.model.UuidValidator
 import app.rhyvia.android.core.network.ApiOutcome
@@ -83,6 +86,10 @@ data class ForumCallbacks(
     val onSubmitThread: () -> Unit,
     val onUpdateReplyDraft: ((ForumReplyDraft) -> ForumReplyDraft) -> Unit,
     val onSubmitReply: () -> Unit,
+    val accountSafety: AccountSafetyCapabilities = AccountSafetyCapabilities(),
+    val onReportTarget: (AbuseReportTargetType, String, Boolean) -> Unit = { _, _, _ -> },
+    val onModerateThread: (String, ForumThreadModerationPatch) -> Unit = { _, _ -> },
+    val onModeratePost: (String, Boolean) -> Unit = { _, _ -> },
 )
 
 class ForumController(

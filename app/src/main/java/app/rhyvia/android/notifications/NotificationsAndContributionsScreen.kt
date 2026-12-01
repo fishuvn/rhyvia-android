@@ -45,6 +45,9 @@ import app.rhyvia.android.core.model.ProblemReportRecord
 import app.rhyvia.android.core.model.PushPermissionStatus
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestRecord
+import app.rhyvia.android.moderation.ModerationConsoleCallbacks
+import app.rhyvia.android.moderation.ModerationConsoleScreen
+import app.rhyvia.android.moderation.ModerationUiState
 import app.rhyvia.android.profile.ProfileAccountCallbacks
 import app.rhyvia.android.profile.ProfileAndAccountUiState
 import app.rhyvia.android.profile.ProfileManagementSection
@@ -56,6 +59,7 @@ enum class ProfileHubTab(
     ACCOUNT("Profile"),
     PREFERENCES("Preferences"),
     CONTRIBUTIONS("Contributions"),
+    MODERATION("Moderation"),
 }
 
 data class ProfileHubCallbacks(
@@ -68,6 +72,7 @@ data class ProfileHubCallbacks(
     val onPermissionResult: (Boolean) -> Unit,
     val onRefreshContributions: () -> Unit,
     val profileCallbacks: ProfileAccountCallbacks? = null,
+    val moderationCallbacks: ModerationConsoleCallbacks? = null,
 )
 
 data class ProfileHubState(
@@ -75,6 +80,7 @@ data class ProfileHubState(
     val push: PushLifecycleUiState,
     val contributions: VenueContributionsUiState,
     val profile: ProfileAndAccountUiState = ProfileAndAccountUiState(),
+    val moderation: ModerationUiState = ModerationUiState(),
 )
 
 @Composable
@@ -99,12 +105,17 @@ fun ProfileNotificationsAndContributionsScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
+        state.moderation.accountSafety.restrictionBanner?.let { banner ->
+            StatusPill(label = banner, tone = StatusTone.CRITICAL)
+        }
         ProfileTabSelector(
             activeTab = activeTab,
             unreadCount = state.notifications.unreadCount,
+            showModeration = state.moderation.accountSafety.canAccessModeration,
             onSelect = { selected ->
                 activeTab = selected
                 if (selected == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
+                if (selected == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
             },
         )
         when (activeTab) {
@@ -135,6 +146,10 @@ fun ProfileNotificationsAndContributionsScreen(
                     state = state.contributions,
                     onRefresh = callbacks.onRefreshContributions,
                 )
+            ProfileHubTab.MODERATION ->
+                callbacks.moderationCallbacks?.let { mCallbacks ->
+                    ModerationConsoleScreen(state = state.moderation, callbacks = mCallbacks)
+                }
         }
     }
 }
@@ -143,25 +158,28 @@ fun ProfileNotificationsAndContributionsScreen(
 private fun ProfileTabSelector(
     activeTab: ProfileHubTab,
     unreadCount: Int,
+    showModeration: Boolean,
     onSelect: (ProfileHubTab) -> Unit,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     ) {
-        ProfileHubTab.entries.forEach { tab ->
-            val label =
-                if (tab == ProfileHubTab.INBOX && unreadCount > 0) {
-                    "${tab.label} ($unreadCount)"
-                } else {
-                    tab.label
-                }
-            FilterChip(
-                selected = activeTab == tab,
-                onClick = { onSelect(tab) },
-                label = { Text(label) },
-            )
-        }
+        ProfileHubTab.entries
+            .filter { it != ProfileHubTab.MODERATION || showModeration }
+            .forEach { tab ->
+                val label =
+                    if (tab == ProfileHubTab.INBOX && unreadCount > 0) {
+                        "${tab.label} ($unreadCount)"
+                    } else {
+                        tab.label
+                    }
+                FilterChip(
+                    selected = activeTab == tab,
+                    onClick = { onSelect(tab) },
+                    label = { Text(label) },
+                )
+            }
     }
 }
 

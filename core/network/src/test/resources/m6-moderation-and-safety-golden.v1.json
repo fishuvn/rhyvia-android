@@ -1,0 +1,386 @@
+{
+  "version": "1",
+  "permissionMatrixCases": [
+    {
+      "name": "guest_readonly_only",
+      "isAuthenticated": false,
+      "role": null,
+      "isBanned": false,
+      "isOfflineStale": false,
+      "canWriteCommunity": false,
+      "canSubmitAbuseReport": false,
+      "canAccessModeration": false,
+      "canModerateForum": false,
+      "canReviewQueues": false,
+      "canReadModerationAudit": false
+    },
+    {
+      "name": "active_user",
+      "isAuthenticated": true,
+      "role": "user",
+      "isBanned": false,
+      "isOfflineStale": false,
+      "canWriteCommunity": true,
+      "canSubmitAbuseReport": true,
+      "canAccessModeration": false,
+      "canModerateForum": false,
+      "canReviewQueues": false,
+      "canReadModerationAudit": false
+    },
+    {
+      "name": "active_moderator",
+      "isAuthenticated": true,
+      "role": "moderator",
+      "isBanned": false,
+      "isOfflineStale": false,
+      "canWriteCommunity": true,
+      "canSubmitAbuseReport": true,
+      "canAccessModeration": true,
+      "canModerateForum": true,
+      "canReviewQueues": true,
+      "canReadModerationAudit": true
+    },
+    {
+      "name": "active_admin",
+      "isAuthenticated": true,
+      "role": "admin",
+      "isBanned": false,
+      "isOfflineStale": false,
+      "canWriteCommunity": true,
+      "canSubmitAbuseReport": true,
+      "canAccessModeration": true,
+      "canModerateForum": true,
+      "canReviewQueues": true,
+      "canReadModerationAudit": true
+    },
+    {
+      "name": "suspended_user_blocks_all_writes",
+      "isAuthenticated": true,
+      "role": "user",
+      "isBanned": true,
+      "isOfflineStale": false,
+      "canWriteCommunity": false,
+      "canSubmitAbuseReport": false,
+      "canAccessModeration": false,
+      "canModerateForum": false,
+      "canReviewQueues": false,
+      "canReadModerationAudit": false
+    },
+    {
+      "name": "suspended_moderator_loses_all_mod_privileges",
+      "isAuthenticated": true,
+      "role": "moderator",
+      "isBanned": true,
+      "isOfflineStale": false,
+      "canWriteCommunity": false,
+      "canSubmitAbuseReport": false,
+      "canAccessModeration": false,
+      "canModerateForum": false,
+      "canReviewQueues": false,
+      "canReadModerationAudit": false
+    },
+    {
+      "name": "suspended_admin_loses_all_mod_privileges",
+      "isAuthenticated": true,
+      "role": "admin",
+      "isBanned": true,
+      "isOfflineStale": false,
+      "canWriteCommunity": false,
+      "canSubmitAbuseReport": false,
+      "canAccessModeration": false,
+      "canModerateForum": false,
+      "canReviewQueues": false,
+      "canReadModerationAudit": false
+    },
+    {
+      "name": "stale_offline_moderator_cannot_execute_privileged_actions",
+      "isAuthenticated": true,
+      "role": "moderator",
+      "isBanned": false,
+      "isOfflineStale": true,
+      "canWriteCommunity": false,
+      "canSubmitAbuseReport": false,
+      "canAccessModeration": false,
+      "canModerateForum": false,
+      "canReviewQueues": false,
+      "canReadModerationAudit": false
+    }
+  ],
+  "abuseReportValidationCases": [
+    {
+      "name": "valid_thread_report_with_reason_and_detail",
+      "targetType": "thread",
+      "targetAvailable": true,
+      "reasonCategory": "spam",
+      "detail": "Repeated commercial spam links across multiple threads.",
+      "expectedValid": true
+    },
+    {
+      "name": "valid_post_report_category_only",
+      "targetType": "post",
+      "targetAvailable": true,
+      "reasonCategory": "harassment",
+      "detail": "",
+      "expectedValid": true
+    },
+    {
+      "name": "reject_hidden_or_unavailable_target",
+      "targetType": "post",
+      "targetAvailable": false,
+      "reasonCategory": "abuse",
+      "detail": "Offensive content",
+      "expectedValid": false
+    },
+    {
+      "name": "reject_other_reason_too_short",
+      "targetType": "thread",
+      "targetAvailable": true,
+      "reasonCategory": "other",
+      "detail": "hi",
+      "expectedValid": false
+    },
+    {
+      "name": "reject_combined_reason_over_500_chars",
+      "targetType": "thread",
+      "targetAvailable": true,
+      "reasonCategory": "spam",
+      "detail": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expectedValid": false
+    }
+  ],
+  "queueTransitionCases": [
+    {
+      "name": "venue_request_approve_without_note_allowed",
+      "queue": "venue_change_request",
+      "currentStatus": "pending",
+      "action": "approve",
+      "note": "",
+      "expectedValid": true,
+      "expectedNextStatus": "approved"
+    },
+    {
+      "name": "venue_request_reject_requires_note_min_3",
+      "queue": "venue_change_request",
+      "currentStatus": "pending",
+      "action": "reject",
+      "note": "no",
+      "expectedValid": false,
+      "expectedNextStatus": null
+    },
+    {
+      "name": "venue_request_reject_with_valid_note",
+      "queue": "venue_change_request",
+      "currentStatus": "pending",
+      "action": "reject",
+      "note": "Duplicate submission of an existing venue.",
+      "expectedValid": true,
+      "expectedNextStatus": "rejected"
+    },
+    {
+      "name": "venue_request_already_reviewed_blocked",
+      "queue": "venue_change_request",
+      "currentStatus": "approved",
+      "action": "approve",
+      "note": "Retry",
+      "expectedValid": false,
+      "expectedNextStatus": null
+    },
+    {
+      "name": "problem_report_acknowledge_from_open",
+      "queue": "problem_report",
+      "currentStatus": "open",
+      "action": "acknowledged",
+      "note": "Investigating with arcade staff.",
+      "expectedValid": true,
+      "expectedNextStatus": "acknowledged"
+    },
+    {
+      "name": "problem_report_resolve_from_acknowledged",
+      "queue": "problem_report",
+      "currentStatus": "acknowledged",
+      "action": "resolved",
+      "note": "Buttons repaired and tested.",
+      "expectedValid": true,
+      "expectedNextStatus": "resolved"
+    },
+    {
+      "name": "content_flag_resolve_and_hide",
+      "queue": "content_flag",
+      "currentStatus": "open",
+      "action": "resolved",
+      "note": "",
+      "expectedValid": true,
+      "expectedNextStatus": "resolved"
+    },
+    {
+      "name": "content_flag_dismiss_without_hiding",
+      "queue": "content_flag",
+      "currentStatus": "open",
+      "action": "dismissed",
+      "note": "",
+      "expectedValid": true,
+      "expectedNextStatus": "dismissed"
+    },
+    {
+      "name": "content_flag_already_resolved_blocked",
+      "queue": "content_flag",
+      "currentStatus": "resolved",
+      "action": "dismissed",
+      "note": "",
+      "expectedValid": false,
+      "expectedNextStatus": null
+    }
+  ],
+  "forumModerationTransitionCases": [
+    {
+      "name": "pin_thread",
+      "targetType": "thread",
+      "initialPinned": false,
+      "initialLocked": false,
+      "initialHidden": false,
+      "patchPinned": true,
+      "patchLocked": null,
+      "patchHidden": null,
+      "expectedPinned": true,
+      "expectedLocked": false,
+      "expectedHidden": false
+    },
+    {
+      "name": "lock_thread",
+      "targetType": "thread",
+      "initialPinned": true,
+      "initialLocked": false,
+      "initialHidden": false,
+      "patchPinned": null,
+      "patchLocked": true,
+      "patchHidden": null,
+      "expectedPinned": true,
+      "expectedLocked": true,
+      "expectedHidden": false
+    },
+    {
+      "name": "hide_thread",
+      "targetType": "thread",
+      "initialPinned": false,
+      "initialLocked": false,
+      "initialHidden": false,
+      "patchPinned": null,
+      "patchLocked": null,
+      "patchHidden": true,
+      "expectedPinned": false,
+      "expectedLocked": false,
+      "expectedHidden": true
+    },
+    {
+      "name": "unhide_post",
+      "targetType": "post",
+      "initialPinned": false,
+      "initialLocked": false,
+      "initialHidden": true,
+      "patchPinned": null,
+      "patchLocked": null,
+      "patchHidden": false,
+      "expectedPinned": false,
+      "expectedLocked": false,
+      "expectedHidden": false
+    }
+  ],
+  "errorMappingCases": [
+    {
+      "name": "stale_venue_revision_conflict",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "STALE_REVISION",
+      "expectedCanonical": "CONFLICT",
+      "expectedRetryable": false
+    },
+    {
+      "name": "already_reviewed_conflict",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "ALREADY_REVIEWED",
+      "expectedCanonical": "CONFLICT",
+      "expectedRetryable": false
+    },
+    {
+      "name": "review_note_required_validation",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "REVIEW_NOTE_REQUIRED",
+      "expectedCanonical": "VALIDATION_ERROR",
+      "expectedRetryable": false
+    },
+    {
+      "name": "duplicate_open_content_flag",
+      "httpStatus": 409,
+      "pgCode": "23505",
+      "rawMessage": "duplicate key value violates unique constraint \"idx_content_flags_unique_open\"",
+      "expectedCanonical": "CONFLICT",
+      "expectedRetryable": false
+    },
+    {
+      "name": "submit_flag_rate_limited",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "RATE_LIMITED:submit_flag",
+      "expectedCanonical": "RATE_LIMITED",
+      "expectedRetryable": true
+    },
+    {
+      "name": "mod_action_rate_limited",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "RATE_LIMITED:mod_action",
+      "expectedCanonical": "RATE_LIMITED",
+      "expectedRetryable": true
+    },
+    {
+      "name": "forbidden_thread_field_update",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "FORBIDDEN_THREAD_FIELD_UPDATE",
+      "expectedCanonical": "FORBIDDEN",
+      "expectedRetryable": false
+    },
+    {
+      "name": "forbidden_post_field_update",
+      "httpStatus": 400,
+      "pgCode": "P0001",
+      "rawMessage": "FORBIDDEN_POST_FIELD_UPDATE",
+      "expectedCanonical": "FORBIDDEN",
+      "expectedRetryable": false
+    },
+    {
+      "name": "rls_permission_revoked",
+      "httpStatus": 403,
+      "pgCode": "42501",
+      "rawMessage": "new row violates row-level security policy for table \"content_flags\"",
+      "expectedCanonical": "FORBIDDEN",
+      "expectedRetryable": false
+    },
+    {
+      "name": "suspended_account_signal",
+      "httpStatus": 403,
+      "pgCode": "P0001",
+      "rawMessage": "SUSPENDED",
+      "expectedCanonical": "SUSPENDED",
+      "expectedRetryable": false
+    },
+    {
+      "name": "unauthenticated_signal",
+      "httpStatus": 401,
+      "pgCode": null,
+      "rawMessage": "UNAUTHENTICATED",
+      "expectedCanonical": "UNAUTHENTICATED",
+      "expectedRetryable": false
+    },
+    {
+      "name": "not_found_signal",
+      "httpStatus": 404,
+      "pgCode": "P0001",
+      "rawMessage": "NOT_FOUND",
+      "expectedCanonical": "NOT_FOUND",
+      "expectedRetryable": false
+    }
+  ]
+}

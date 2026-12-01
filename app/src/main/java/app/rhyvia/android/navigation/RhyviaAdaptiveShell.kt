@@ -23,12 +23,16 @@ import app.rhyvia.android.contributions.ProblemReportDialog
 import app.rhyvia.android.contributions.VenueChangeRequestDialog
 import app.rhyvia.android.contributions.VenueContributionsViewModel
 import app.rhyvia.android.core.auth.AuthCallbackResult
+import app.rhyvia.android.core.model.AbuseReportDraft
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.model.VenueChangeRequestType
 import app.rhyvia.android.forum.ForumCallbacks
 import app.rhyvia.android.forum.ForumScreen
 import app.rhyvia.android.forum.ForumViewModel
+import app.rhyvia.android.moderation.AbuseReportDialog
+import app.rhyvia.android.moderation.ModerationConsoleCallbacks
+import app.rhyvia.android.moderation.ModerationViewModel
 import app.rhyvia.android.notifications.NotificationsViewModel
 import app.rhyvia.android.notifications.ProfileHubCallbacks
 import app.rhyvia.android.notifications.ProfileHubState
@@ -161,8 +165,10 @@ private fun RhyviaDestinationContent(
 private fun ForumRoute(
     forumViewModel: ForumViewModel,
     modifier: Modifier = Modifier,
+    moderationViewModel: ModerationViewModel = hiltViewModel(),
 ) {
     val forumState by forumViewModel.uiState.collectAsStateWithLifecycle()
+    val modState by moderationViewModel.uiState.collectAsStateWithLifecycle()
     ForumScreen(
         state = forumState,
         callbacks =
@@ -181,9 +187,38 @@ private fun ForumRoute(
                 onSubmitThread = forumViewModel::submitThread,
                 onUpdateReplyDraft = forumViewModel::updateReplyDraft,
                 onSubmitReply = forumViewModel::submitReply,
+                accountSafety = modState.accountSafety,
+                onReportTarget = { targetType, targetId, available ->
+                    moderationViewModel.startAbuseReport(
+                        AbuseReportDraft(
+                            targetType = targetType,
+                            targetId = targetId,
+                            targetAvailable = available,
+                        ),
+                    )
+                },
+                onModerateThread = { threadId, patch ->
+                    moderationViewModel.moderateForumThread(threadId, patch) {
+                        forumViewModel.openThread(threadId)
+                    }
+                },
+                onModeratePost = { postId, isHidden ->
+                    moderationViewModel.moderateForumPost(postId, isHidden) {
+                        forumState.activeDetail?.threadId?.let { tid -> forumViewModel.openThread(tid) }
+                    }
+                },
             ),
         modifier = modifier,
     )
+    modState.abuseReportDraft?.let { draft ->
+        AbuseReportDialog(
+            draft = draft,
+            submissionState = modState.abuseReportState,
+            onUpdateDraft = moderationViewModel::updateAbuseReportDraft,
+            onSubmit = moderationViewModel::submitAbuseReport,
+            onDismiss = moderationViewModel::dismissAbuseReport,
+        )
+    }
 }
 
 @Composable
@@ -193,11 +228,13 @@ private fun ProfileHubRoute(
     notificationsViewModel: NotificationsViewModel = hiltViewModel(),
     contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
     profileViewModel: ProfileAndAccountViewModel = hiltViewModel(),
+    moderationViewModel: ModerationViewModel = hiltViewModel(),
 ) {
     val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
     val pushState by notificationsViewModel.pushState.collectAsStateWithLifecycle()
     val contributionsState by contributionsViewModel.uiState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
+    val moderationState by moderationViewModel.uiState.collectAsStateWithLifecycle()
     ProfileNotificationsAndContributionsScreen(
         state =
             ProfileHubState(
@@ -205,6 +242,7 @@ private fun ProfileHubRoute(
                 push = pushState,
                 contributions = contributionsState,
                 profile = profileState,
+                moderation = moderationState,
             ),
         callbacks =
             ProfileHubCallbacks(
@@ -223,6 +261,16 @@ private fun ProfileHubRoute(
                         onSaveProfile = profileViewModel::saveProfile,
                         onSignOut = profileViewModel::signOut,
                         onDeleteAccount = profileViewModel::deleteAccount,
+                    ),
+                moderationCallbacks =
+                    ModerationConsoleCallbacks(
+                        onSelectTab = moderationViewModel::selectTab,
+                        onRefresh = moderationViewModel::refreshQueues,
+                        onApproveVenueRequest = moderationViewModel::approveVenueRequest,
+                        onRejectVenueRequest = moderationViewModel::rejectVenueRequest,
+                        onUpdateProblemReport = moderationViewModel::updateProblemReport,
+                        onResolveContentFlag = moderationViewModel::resolveContentFlag,
+                        onClearActionBanner = moderationViewModel::clearActionBanner,
                     ),
             ),
         modifier = modifier,
