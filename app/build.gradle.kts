@@ -45,7 +45,11 @@ android {
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"staging\"")
             buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://staging.rhyvia.app\"")
             buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("STAGING_SUPABASE_URL") ?: ""}\"")
-            buildConfigField("String", "SUPABASE_ANON_KEY", "\"${project.findProperty("STAGING_SUPABASE_ANON_KEY") ?: ""}\"")
+            buildConfigField(
+                "String",
+                "SUPABASE_ANON_KEY",
+                "\"${project.findProperty("STAGING_SUPABASE_ANON_KEY") ?: ""}\"",
+            )
             buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia-staging\"")
             manifestPlaceholders["appLinksHost"] = "staging.rhyvia.app"
             manifestPlaceholders["oauthScheme"] = "rhyvia-staging"
@@ -55,7 +59,11 @@ android {
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"prod\"")
             buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia.app\"")
             buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("PROD_SUPABASE_URL") ?: ""}\"")
-            buildConfigField("String", "SUPABASE_ANON_KEY", "\"${project.findProperty("PROD_SUPABASE_ANON_KEY") ?: ""}\"")
+            buildConfigField(
+                "String",
+                "SUPABASE_ANON_KEY",
+                "\"${project.findProperty("PROD_SUPABASE_ANON_KEY") ?: ""}\"",
+            )
             buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia\"")
             manifestPlaceholders["appLinksHost"] = "rhyvia.app"
             manifestPlaceholders["oauthScheme"] = "rhyvia"
