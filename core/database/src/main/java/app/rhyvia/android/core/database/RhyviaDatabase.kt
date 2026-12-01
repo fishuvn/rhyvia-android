@@ -118,8 +118,11 @@ object CacheBounds {
     const val GAMES_TTL_MS = 24L * 60L * 60L * 1000L
     const val SONGS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
 
-    fun isStale(cachedAtEpochMs: Long, nowEpochMs: Long, ttlMs: Long): Boolean =
-        nowEpochMs - cachedAtEpochMs > ttlMs
+    fun isStale(
+        cachedAtEpochMs: Long,
+        nowEpochMs: Long,
+        ttlMs: Long,
+    ): Boolean = nowEpochMs - cachedAtEpochMs > ttlMs
 }
 
 @Database(

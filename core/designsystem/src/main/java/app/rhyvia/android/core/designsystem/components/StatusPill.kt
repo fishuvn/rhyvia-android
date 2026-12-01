@@ -20,12 +20,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-enum class StatusTone {
-    HEALTHY,
-    WARNING,
-    CRITICAL,
-}
-
 /**
  * WCAG 2.2 AA non-color-only status pill: always pairs semantic color with icon + explicit text.
  */

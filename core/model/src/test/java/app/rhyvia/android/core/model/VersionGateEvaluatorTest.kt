@@ -16,19 +16,21 @@ class VersionGateEvaluatorTest {
         minVersion = VersionThreshold(androidVersionCode = minAndroid, iosBuild = 1),
         recommendedVersion = VersionThreshold(androidVersionCode = recAndroid, iosBuild = 1),
         maintenance = MaintenanceNotice(active = maintenanceActive, message = maintenanceMessage),
-        mapStyles = MapStylesConfig(
-            light = "https://tiles.openfreemap.org/styles/liberty",
-            dark = "https://tiles.openfreemap.org/styles/dark",
-        ),
+        mapStyles =
+            MapStylesConfig(
+                light = "https://tiles.openfreemap.org/styles/liberty",
+                dark = "https://tiles.openfreemap.org/styles/dark",
+            ),
         featureFlags = FeatureFlags(),
     )
 
     @Test
     fun `blocks immediately when maintenance is active`() {
-        val result = VersionGateEvaluator.evaluate(
-            currentVersionCode = 999,
-            meta = baseMeta(maintenanceActive = true, maintenanceMessage = "Database upgrade"),
-        )
+        val result =
+            VersionGateEvaluator.evaluate(
+                currentVersionCode = 999,
+                meta = baseMeta(maintenanceActive = true, maintenanceMessage = "Database upgrade"),
+            )
         assertThat(result).isEqualTo(VersionGateDecision.MaintenanceBlocked("Database upgrade"))
     }
 

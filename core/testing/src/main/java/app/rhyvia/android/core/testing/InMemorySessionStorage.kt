@@ -16,7 +16,10 @@ class InMemorySessionStorage : SessionStorage {
         this.session = session
     }
 
-    override suspend fun savePendingPkceVerifier(state: String, codeVerifier: String) {
+    override suspend fun savePendingPkceVerifier(
+        state: String,
+        codeVerifier: String,
+    ) {
         pendingState = state
         pendingVerifier = codeVerifier
     }

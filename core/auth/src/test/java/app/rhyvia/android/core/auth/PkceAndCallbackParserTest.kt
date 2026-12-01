@@ -41,9 +41,10 @@ class PkceAndCallbackParserTest {
 
     @Test
     fun `surfaces oauth provider error responses`() {
-        val err = AuthCallbackParser.parse(
-            "https://rhyvia.app/auth/callback?error=access_denied&error_description=User+cancelled",
-        )
+        val err =
+            AuthCallbackParser.parse(
+                "https://rhyvia.app/auth/callback?error=access_denied&error_description=User+cancelled",
+            )
         assertThat(err).isEqualTo(AuthCallbackResult.Error("access_denied", "User cancelled"))
     }
 }
@@ -55,11 +56,15 @@ class AuthSessionCoordinatorTest {
         var cleared = false
 
         override suspend fun readSession(): StoredAuthSession? = session
+
         override suspend fun writeSession(session: StoredAuthSession) {
             this.session = session
         }
 
-        override suspend fun savePendingPkceVerifier(state: String, codeVerifier: String) {
+        override suspend fun savePendingPkceVerifier(
+            state: String,
+            codeVerifier: String,
+        ) {
             pkce = state to codeVerifier
         }
 
@@ -77,46 +82,51 @@ class AuthSessionCoordinatorTest {
     }
 
     @Test
-    fun `restores guest state when storage is empty and refreshes expired tokens cleanly`() = runTest {
-        val storage = FakeStorage()
-        var wiped = false
-        val coordinator = AuthSessionCoordinator(
-            storage = storage,
-            refresher = object : AuthTokenRefresher {
-                override suspend fun refresh(refreshToken: String): StoredAuthSession = StoredAuthSession(
-                    userId = "u1",
-                    accessToken = "fresh-access",
-                    refreshToken = "fresh-refresh",
-                    expiresAtEpochSec = 2_000L,
+    fun `restores guest state when storage is empty and refreshes expired tokens cleanly`() =
+        runTest {
+            val storage = FakeStorage()
+            var wiped = false
+            val coordinator =
+                AuthSessionCoordinator(
+                    storage = storage,
+                    refresher =
+                        object : AuthTokenRefresher {
+                            override suspend fun refresh(refreshToken: String): StoredAuthSession =
+                                StoredAuthSession(
+                                    userId = "u1",
+                                    accessToken = "fresh-access",
+                                    refreshToken = "fresh-refresh",
+                                    expiresAtEpochSec = 2_000L,
+                                )
+                        },
+                    cacheWiper =
+                        object : LocalCacheWiper {
+                            override suspend fun wipeAccountScopedCaches() {
+                                wiped = true
+                            }
+                        },
+                    clockEpochSec = { 1_000L },
                 )
-            },
-            cacheWiper = object : LocalCacheWiper {
-                override suspend fun wipeAccountScopedCaches() {
-                    wiped = true
-                }
-            },
-            clockEpochSec = { 1_000L },
-        )
 
-        coordinator.restoreSession()
-        assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+            coordinator.restoreSession()
+            assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
 
-        storage.writeSession(
-            StoredAuthSession(
-                userId = "u1",
-                accessToken = "expired",
-                refreshToken = "old-refresh",
-                expiresAtEpochSec = 900L,
-            ),
-        )
-        coordinator.restoreSession()
-        val state = coordinator.state.value
-        assertThat(state).isInstanceOf(AuthState.Authenticated::class.java)
-        assertThat((state as AuthState.Authenticated).session.accessToken).isEqualTo("fresh-access")
+            storage.writeSession(
+                StoredAuthSession(
+                    userId = "u1",
+                    accessToken = "expired",
+                    refreshToken = "old-refresh",
+                    expiresAtEpochSec = 900L,
+                ),
+            )
+            coordinator.restoreSession()
+            val state = coordinator.state.value
+            assertThat(state).isInstanceOf(AuthState.Authenticated::class.java)
+            assertThat((state as AuthState.Authenticated).session.accessToken).isEqualTo("fresh-access")
 
-        coordinator.signOutLocally()
-        assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
-        assertThat(storage.cleared).isTrue()
-        assertThat(wiped).isTrue()
-    }
+            coordinator.signOutLocally()
+            assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+            assertThat(storage.cleared).isTrue()
+            assertThat(wiped).isTrue()
+        }
 }

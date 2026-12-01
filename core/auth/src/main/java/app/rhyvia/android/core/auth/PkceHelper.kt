@@ -29,14 +29,24 @@ object PkceHelper {
         return base64Url(digest)
     }
 
-    private fun base64Url(bytes: ByteArray): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    private fun base64Url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 }
 
 sealed interface AuthCallbackResult {
-    data class AuthorizationCode(val code: String, val state: String?) : AuthCallbackResult
-    data class PasswordRecovery(val code: String) : AuthCallbackResult
-    data class Error(val errorCode: String, val description: String?) : AuthCallbackResult
+    data class AuthorizationCode(
+        val code: String,
+        val state: String?,
+    ) : AuthCallbackResult
+
+    data class PasswordRecovery(
+        val code: String,
+    ) : AuthCallbackResult
+
+    data class Error(
+        val errorCode: String,
+        val description: String?,
+    ) : AuthCallbackResult
+
     data object Ignored : AuthCallbackResult
 }
 
@@ -51,30 +61,18 @@ object AuthCallbackParser {
 
     fun parse(rawUri: String): AuthCallbackResult {
         val uri = runCatching { URI(rawUri) }.getOrNull() ?: return AuthCallbackResult.Ignored
-        val scheme = uri.scheme?.lowercase() ?: return AuthCallbackResult.Ignored
-        val host = uri.host?.lowercase() ?: ""
-        val path = uri.path ?: ""
-
-        val isTrustedHttps = scheme == "https" && host in allowedHttpsHosts
-        val isTrustedCustom = scheme in allowedCustomSchemes && host == "auth"
-
-        if (!isTrustedHttps && !isTrustedCustom) {
-            return AuthCallbackResult.Ignored
-        }
-
-        val normalizedPath = if (isTrustedCustom) "/auth$path" else path
+        val normalizedPath = resolveTrustedPath(uri) ?: return AuthCallbackResult.Ignored
         val queryParams = parseQuery(uri.rawQuery)
 
-        val err = queryParams["error"]
-        if (!err.isNullOrBlank()) {
-            return AuthCallbackResult.Error(
-                errorCode = err,
-                description = queryParams["error_description"],
-            )
-        }
-
-        val code = queryParams["code"]?.takeIf { it.isNotBlank() } ?: return AuthCallbackResult.Ignored
+        val err = queryParams["error"]?.takeIf { it.isNotBlank() }
+        val code = queryParams["code"]?.takeIf { it.isNotBlank() }
         return when {
+            err != null ->
+                AuthCallbackResult.Error(
+                    errorCode = err,
+                    description = queryParams["error_description"],
+                )
+            code == null -> AuthCallbackResult.Ignored
             normalizedPath.startsWith("/auth/reset-password") || queryParams["type"] == "recovery" ->
                 AuthCallbackResult.PasswordRecovery(code = code)
             normalizedPath.startsWith("/auth/callback") ->
@@ -83,16 +81,27 @@ object AuthCallbackParser {
         }
     }
 
+    private fun resolveTrustedPath(uri: URI): String? {
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase() ?: ""
+        val path = uri.path ?: ""
+        return when {
+            scheme == "https" && host in allowedHttpsHosts -> path
+            scheme in allowedCustomSchemes && host == "auth" -> "/auth$path"
+            else -> null
+        }
+    }
+
     private fun parseQuery(rawQuery: String?): Map<String, String> {
         if (rawQuery.isNullOrBlank()) return emptyMap()
-        return rawQuery.split('&')
+        return rawQuery
+            .split('&')
             .mapNotNull { part ->
                 val eq = part.indexOf('=')
                 if (eq <= 0) return@mapNotNull null
                 val key = URLDecoder.decode(part.substring(0, eq), "UTF-8")
                 val value = URLDecoder.decode(part.substring(eq + 1), "UTF-8")
                 key to value
-            }
-            .toMap()
+            }.toMap()
     }
 }

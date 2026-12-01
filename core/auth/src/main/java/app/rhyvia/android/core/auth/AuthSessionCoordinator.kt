@@ -6,8 +6,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 sealed interface AuthState {
     data object Loading : AuthState
+
     data object Guest : AuthState
-    data class Authenticated(val session: StoredAuthSession) : AuthState
+
+    data class Authenticated(
+        val session: StoredAuthSession,
+    ) : AuthState
 }
 
 interface AuthTokenRefresher {

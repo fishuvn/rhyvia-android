@@ -89,7 +89,10 @@ class TinkDataStoreSessionStorage(
         }
     }
 
-    override suspend fun savePendingPkceVerifier(state: String, codeVerifier: String) {
+    override suspend fun savePendingPkceVerifier(
+        state: String,
+        codeVerifier: String,
+    ) {
         val payload = "$state:$codeVerifier".encodeToByteArray()
         val encoded = Base64.encodeToString(aead.encrypt(payload, PKCE_AAD), Base64.NO_WRAP)
         context.authDataStore.edit { prefs ->

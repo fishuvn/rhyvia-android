@@ -42,17 +42,30 @@ data class FeatureFlags(
 
 sealed interface VersionGateDecision {
     data object UpToDate : VersionGateDecision
-    data class SoftUpdateRecommended(val recommendedVersionCode: Int) : VersionGateDecision
-    data class HardUpdateRequired(val minVersionCode: Int) : VersionGateDecision
-    data class MaintenanceBlocked(val message: String) : VersionGateDecision
+
+    data class SoftUpdateRecommended(
+        val recommendedVersionCode: Int,
+    ) : VersionGateDecision
+
+    data class HardUpdateRequired(
+        val minVersionCode: Int,
+    ) : VersionGateDecision
+
+    data class MaintenanceBlocked(
+        val message: String,
+    ) : VersionGateDecision
 }
 
 object VersionGateEvaluator {
-    fun evaluate(currentVersionCode: Int, meta: MobileMetaResponse): VersionGateDecision {
+    fun evaluate(
+        currentVersionCode: Int,
+        meta: MobileMetaResponse,
+    ): VersionGateDecision {
         if (meta.maintenance.active) {
             return VersionGateDecision.MaintenanceBlocked(
-                message = meta.maintenance.message?.takeIf { it.isNotBlank() }
-                    ?: "RHYVIA is undergoing brief maintenance. Please try again shortly.",
+                message =
+                    meta.maintenance.message?.takeIf { it.isNotBlank() }
+                        ?: "RHYVIA is undergoing brief maintenance. Please try again shortly.",
             )
         }
         if (currentVersionCode < meta.minVersion.androidVersionCode) {
