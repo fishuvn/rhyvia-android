@@ -3,7 +3,6 @@ package app.rhyvia.android.core.model
 import kotlinx.serialization.Serializable
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
