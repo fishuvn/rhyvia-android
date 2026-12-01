@@ -13,6 +13,7 @@ import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
@@ -34,7 +35,6 @@ class TinkDataStoreSessionStorage(
     private val context: Context,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SessionStorage {
-
     private val aead: Aead by lazy { initializeAead() }
 
     private fun initializeAead(): Aead {
@@ -54,11 +54,13 @@ class TinkDataStoreSessionStorage(
         }
     }
 
-    private fun buildKeysetManager(): AndroidKeysetManager = AndroidKeysetManager.Builder()
-        .withSharedPref(context, KEYSET_NAME, KEYSET_PREF_FILE)
-        .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-        .withMasterKeyUri(MASTER_KEY_URI)
-        .build()
+    private fun buildKeysetManager(): AndroidKeysetManager =
+        AndroidKeysetManager
+            .Builder()
+            .withSharedPref(context, KEYSET_NAME, KEYSET_PREF_FILE)
+            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+            .withMasterKeyUri(MASTER_KEY_URI)
+            .build()
 
     override suspend fun readSession(): StoredAuthSession? {
         val encoded = context.authDataStore.data.first()[KEY_SESSION] ?: return null
@@ -66,7 +68,13 @@ class TinkDataStoreSessionStorage(
             val cipherBytes = Base64.decode(encoded, Base64.NO_WRAP)
             val plainBytes = aead.decrypt(cipherBytes, SESSION_AAD)
             json.decodeFromString(StoredAuthSession.serializer(), plainBytes.decodeToString())
-        } catch (_: Exception) {
+        } catch (_: GeneralSecurityException) {
+            clearAll()
+            null
+        } catch (_: IllegalArgumentException) {
+            clearAll()
+            null
+        } catch (_: SerializationException) {
             clearAll()
             null
         }
@@ -101,7 +109,9 @@ class TinkDataStoreSessionStorage(
             val storedState = plain.substring(0, idx)
             if (storedState != state) return null
             plain.substring(idx + 1)
-        } catch (_: Exception) {
+        } catch (_: GeneralSecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
             null
         }
     }

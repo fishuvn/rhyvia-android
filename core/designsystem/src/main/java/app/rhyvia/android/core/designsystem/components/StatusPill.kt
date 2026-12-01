@@ -35,30 +35,35 @@ fun StatusPill(
     tone: StatusTone,
     modifier: Modifier = Modifier,
 ) {
-    val (container, content, icon) = when (tone) {
-        StatusTone.HEALTHY -> Triple(
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-            MaterialTheme.colorScheme.tertiary,
-            Icons.Outlined.CheckCircle,
-        )
-        StatusTone.WARNING -> Triple(
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
-            MaterialTheme.colorScheme.secondary,
-            Icons.Outlined.WarningAmber,
-        )
-        StatusTone.CRITICAL -> Triple(
-            MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
-            MaterialTheme.colorScheme.error,
-            Icons.Outlined.ErrorOutline,
-        )
-    }
+    val (container, content, icon) =
+        when (tone) {
+            StatusTone.HEALTHY ->
+                Triple(
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                    MaterialTheme.colorScheme.tertiary,
+                    Icons.Outlined.CheckCircle,
+                )
+            StatusTone.WARNING ->
+                Triple(
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+                    MaterialTheme.colorScheme.secondary,
+                    Icons.Outlined.WarningAmber,
+                )
+            StatusTone.CRITICAL ->
+                Triple(
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                    MaterialTheme.colorScheme.error,
+                    Icons.Outlined.ErrorOutline,
+                )
+        }
 
     Surface(
         color = container,
         shape = RoundedCornerShape(999.dp),
-        modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = "${tone.name.lowercase()} status: $label"
-        },
+        modifier =
+            modifier.semantics(mergeDescendants = true) {
+                contentDescription = "${tone.name.lowercase()} status: $label"
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
