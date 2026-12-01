@@ -78,7 +78,7 @@ maplibre-android-opengl = { module = "org.maplibre.gl:android-sdk-opengl", versi
 
 junit = { module = "junit:junit", version.ref = "junit" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
-truth = { module = "com.google.common.truth:truth", version.ref = "truth" }
+truth = { module = "com.google.truth:truth", version.ref = "truth" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 

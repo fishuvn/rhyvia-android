@@ -16,7 +16,7 @@ RHYVIA's own original code in this repository is licensed under **Apache-2.0** (
 | `androidx.compose.*`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation`, `androidx.room`, `androidx.datastore`, `androidx.browser`, `androidx.hilt` | Apache-2.0 | Runtime | Android Jetpack libraries (Room uses Android OS SQLite; zero extra `.so`). |
 | `com.google.dagger:hilt-*`, `com.google.crypto.tink:tink-android` | Apache-2.0 | Runtime | Dependency injection and AES256-GCM encrypted session storage. |
 | `io.ktor:ktor-*`, `com.squareup.okhttp3:okhttp` | Apache-2.0 | Runtime | Networking client stack. |
-| `com.android.application` / `com.android.library` (AGP), `io.gitlab.arturbosch.detekt`, `com.google.common.truth:truth`, `app.cash.turbine:turbine` | Apache-2.0 | Build / Test | Build and test dependencies. |
+| `com.android.application` / `com.android.library` (AGP), `io.gitlab.arturbosch.detekt`, `com.google.truth:truth`, `app.cash.turbine:turbine` | Apache-2.0 | Build / Test | Build and test dependencies. |
 | `org.jlleitschuh.gradle.ktlint`, `org.robolectric:robolectric` | MIT (Robolectric: MIT / Apache-2.0) | Build / Test | Formatting and JVM unit testing. |
 | `junit:junit:4.13.2` | EPL-1.0 | **Test-only** (`testImplementation`) | Strictly excluded from distributed APK/AAB artifacts. |
 
