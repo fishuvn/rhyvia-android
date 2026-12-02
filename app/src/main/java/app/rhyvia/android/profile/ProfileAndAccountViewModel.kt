@@ -9,6 +9,7 @@ import app.rhyvia.android.core.database.ForumCacheStore
 import app.rhyvia.android.core.model.ProfileEditDraft
 import app.rhyvia.android.core.network.AccountLifecycleRemoteDataSource
 import app.rhyvia.android.core.network.ProfileRemoteDataSource
+import app.rhyvia.android.media.MediaImageCache
 import app.rhyvia.android.notifications.PushTokenLifecycleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ class ProfileAndAccountViewModel
         cache: ForumCacheStore,
         private val authCoordinator: AuthSessionCoordinator,
         private val pushLifecycleManager: PushTokenLifecycleManager,
+        private val mediaImageCache: MediaImageCache,
     ) : ViewModel() {
         val controller =
             ProfileAndAccountController(
@@ -34,6 +36,7 @@ class ProfileAndAccountViewModel
                     pushLifecycleManager.cleanupBeforeSignOut(session)
                     authCoordinator.signOutLocally()
                 },
+                onClearMediaCaches = mediaImageCache::clearAll,
             )
 
         val uiState: StateFlow<ProfileAndAccountUiState> = controller.state

@@ -86,6 +86,7 @@ enum class CanonicalErrorCode {
     NOT_FOUND,
     CONFLICT,
     RATE_LIMITED,
+    UPLOAD_EXPIRED,
     UNAVAILABLE,
     INTERNAL_ERROR,
 }

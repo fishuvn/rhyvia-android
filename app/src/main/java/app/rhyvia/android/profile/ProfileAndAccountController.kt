@@ -69,6 +69,7 @@ class ProfileAndAccountController(
     private val cache: ForumCacheStore?,
     private val onPerformLocalSignOut: suspend (StoredAuthSession?) -> Unit,
     private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
+    private val onClearMediaCaches: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ProfileAndAccountUiState())
     val state: StateFlow<ProfileAndAccountUiState> = _state.asStateFlow()
@@ -79,6 +80,7 @@ class ProfileAndAccountController(
         when {
             prevUid != null && nextUid != prevUid -> {
                 cache?.clearAccountScopedProfile()
+                onClearMediaCaches()
                 _state.value = ProfileAndAccountUiState(activeUserId = nextUid)
             }
             prevUid == null && nextUid != null ->
@@ -185,6 +187,7 @@ class ProfileAndAccountController(
         _state.update { it.copy(accountActionState = AccountActionState.Working) }
         onPerformLocalSignOut(session)
         cache?.clearAccountScopedProfile()
+        onClearMediaCaches()
         _state.value = ProfileAndAccountUiState(accountActionState = AccountActionState.SignedOut)
     }
 
@@ -215,6 +218,7 @@ class ProfileAndAccountController(
             is ApiOutcome.Success -> {
                 onPerformLocalSignOut(activeSession)
                 cache?.clearAccountScopedProfile()
+                onClearMediaCaches()
                 _state.value = ProfileAndAccountUiState(accountActionState = AccountActionState.Deleted(res.data))
                 res
             }

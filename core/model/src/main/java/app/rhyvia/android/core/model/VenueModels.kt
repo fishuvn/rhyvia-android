@@ -1,7 +1,9 @@
 package app.rhyvia.android.core.model
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 enum class InventoryStatus(
@@ -237,8 +239,13 @@ data class PublicVenuePhoto(
     val id: String,
     @SerialName("cabinet_id")
     val cabinetId: String? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @SerialName("media_id")
+    @JsonNames("mediaId")
+    val mediaId: String? = null,
     @SerialName("media_url")
     val mediaUrl: String,
+    val variants: MediaVariantMap? = null,
     val caption: String? = null,
     @SerialName("photo_type")
     val photoType: String,
@@ -246,7 +253,10 @@ data class PublicVenuePhoto(
     val isCover: Boolean = false,
     @SerialName("created_at")
     val createdAt: String,
-)
+) {
+    fun displayUrl(preferred: MediaImageVariant): String? =
+        variants?.pickDisplayUrl(preferred, mediaUrl) ?: mediaUrl.trim().takeIf { it.isNotEmpty() }
+}
 
 @Serializable
 data class PublicVenueDetailResponse(

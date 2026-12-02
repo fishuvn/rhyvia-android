@@ -63,6 +63,10 @@ class AuthSessionCoordinator(
     }
 
     suspend fun onSessionEstablished(session: StoredAuthSession) {
+        val previousUserId = (_state.value as? AuthState.Authenticated)?.session?.userId
+        if (previousUserId != null && previousUserId != session.userId) {
+            cacheWiper.wipeAccountScopedCaches()
+        }
         storage.writeSession(session)
         _state.value = AuthState.Authenticated(session)
     }

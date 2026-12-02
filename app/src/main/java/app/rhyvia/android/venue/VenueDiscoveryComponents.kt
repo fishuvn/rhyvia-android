@@ -50,6 +50,7 @@ import app.rhyvia.android.core.model.InventoryStatus
 import app.rhyvia.android.core.model.PublicVenueDetailResponse
 import app.rhyvia.android.core.model.VenueDiscoveryGeometry
 import app.rhyvia.android.core.model.VenueSummary
+import app.rhyvia.android.media.VenuePhotoGallerySection
 
 @Composable
 fun CabinetCountBadge(
@@ -617,6 +618,9 @@ private fun VenueDetailLoadedCard(
                         ) { Text("Suggest edit") }
                     }
                 }
+            }
+            if (detail.photos.isNotEmpty()) {
+                VenuePhotoGallerySection(photos = detail.photos)
             }
             Text(
                 text = "Cabinets (${venue.workingCabinetCount}/${venue.totalCabinetCount} working)",
