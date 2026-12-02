@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer rhythmic compass ring (safe zone 24..84) -->
+    <path
+        android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#F7F5F0" />
+    <!-- Cardinal rhythm ticks (N, E, S, W) -->
+    <path
+        android:pathData="M54,22 L54,28 M86,54 L80,54 M54,86 L54,80 M22,54 L28,54"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeColor="#FBBF24" />
+    <!-- Upper vermilion/terracotta compass pointer -->
+    <path
+        android:fillColor="#E56B4E"
+        android:pathData="M54,32 L64,54 L54,50 L44,54 Z" />
+    <!-- Lower warm amber rhythmic pulse chevron -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,76 L44,54 L54,58 L64,54 Z" />
+    <!-- Crisp center pivot pin -->
+    <path
+        android:fillColor="#F7F5F0"
+        android:pathData="M54,50 A4,4 0 1,1 53.99,50 Z" />
+    <path
+        android:fillColor="#101720"
+        android:pathData="M54,52 A2,2 0 1,1 53.99,52 Z" />
+</vector>

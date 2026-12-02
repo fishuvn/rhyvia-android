@@ -107,4 +107,31 @@ class M4GoldenAndModelsTest {
             )
         assertThat(invalidPairing.validate()).isNotNull()
     }
+
+    @Test
+    fun `parseAppLinkUri accepts trusted https app links and rejects untrusted or traversal URIs`() {
+        val threadId = "11111111-1111-4111-8111-111111111111"
+        val postId = "22222222-2222-4222-8222-222222222222"
+
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/venues/aeon-3f"))
+            .isEqualTo(RhyviaDeepLink.VenueDetail("aeon-3f"))
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia-staging.vercel.app/songs"))
+            .isEqualTo(RhyviaDeepLink.Songs)
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/forum/$threadId?post=$postId"))
+            .isEqualTo(RhyviaDeepLink.ForumThread(threadId, postId))
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/profile?tab=contributions"))
+            .isEqualTo(RhyviaDeepLink.Profile("contributions"))
+
+        // Rejected external, cleartext, scheme-injection, userinfo, port, and traversal inputs
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://evil.example/venues/aeon-3f")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app.evil.com/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("http://rhyvia.app/venues/aeon-3f")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("javascript:alert(1)")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("file:///etc/passwd")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app@evil.example/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app:8443/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/venues/../admin")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/venues/%2e%2e/admin")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/auth/callback?code=abc")).isNull()
+    }
 }

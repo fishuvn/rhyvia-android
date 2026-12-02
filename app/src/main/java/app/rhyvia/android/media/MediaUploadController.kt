@@ -150,6 +150,14 @@ class MediaUploadController(
         _state.value = MediaUploadUiState.Idle
     }
 
+    fun dismissResult() {
+        if (inFlight.get()) return
+        val current = _state.value
+        if (current is MediaUploadUiState.Succeeded || current is MediaUploadUiState.Failed) {
+            _state.value = MediaUploadUiState.Idle
+        }
+    }
+
     fun resetForAccountSwitch() {
         generation.incrementAndGet()
         activeJob?.cancel()

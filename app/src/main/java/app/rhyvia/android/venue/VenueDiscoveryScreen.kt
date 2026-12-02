@@ -61,6 +61,7 @@ fun VenueDiscoveryScreen(
     onConfirmCabinetWorking: ((String) -> Unit)? = null,
     onOpenReportProblem: ((String, String?) -> Unit)? = null,
     onOpenSuggestEdit: ((String) -> Unit)? = null,
+    photoUploadHost: VenuePhotoUploadHost? = null,
     mapContent: @Composable (Modifier) -> Unit = { mapModifier ->
         RhyviaMapLibreView(
             markers = state.clusterOutput.markers,
@@ -114,6 +115,7 @@ fun VenueDiscoveryScreen(
                 onConfirmCabinetWorking = onConfirmCabinetWorking,
                 onOpenReportProblem = onOpenReportProblem,
                 onOpenSuggestEdit = onOpenSuggestEdit,
+                photoUploadHost = photoUploadHost,
                 modifier = Modifier.padding(12.dp),
             )
         }

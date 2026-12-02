@@ -9,7 +9,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import app.rhyvia.android.BuildConfig
 import app.rhyvia.android.MainActivity
+import app.rhyvia.android.R
 import app.rhyvia.android.core.auth.SessionStorage
 import app.rhyvia.android.core.model.DeepLinkValidator
 import app.rhyvia.android.core.model.NotificationChannel
@@ -54,7 +56,7 @@ class RhyviaFirebaseMessagingService : FirebaseMessagingService() {
 
         val title = message.notification?.title?.takeIf { it.isNotBlank() } ?: "RHYVIA update"
         val body = message.notification?.body?.takeIf { it.isNotBlank() } ?: "Open RHYVIA for details."
-        val rawPath = message.data["deep_link_path"]
+        val rawPath = message.data[FCM_DEEP_LINK_PATH_KEY]
         val validDeepLink = DeepLinkValidator.parse(rawPath)
         val channelId = resolveChannelId(message.data["notification_type"])
 
@@ -62,8 +64,9 @@ class RhyviaFirebaseMessagingService : FirebaseMessagingService() {
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 if (validDeepLink != null && !rawPath.isNullOrBlank()) {
-                    putExtra(EXTRA_DEEP_LINK_PATH, rawPath.trim())
-                    data = Uri.parse("https://rhyvia.app${rawPath.trim()}")
+                    val trimmedPath = rawPath.trim()
+                    putExtra(EXTRA_DEEP_LINK_PATH, trimmedPath)
+                    data = Uri.parse("${BuildConfig.RHYVIA_WEB_ORIGIN.trimEnd('/')}$trimmedPath")
                 }
             }
 
@@ -78,7 +81,7 @@ class RhyviaFirebaseMessagingService : FirebaseMessagingService() {
         val notification =
             NotificationCompat
                 .Builder(this, channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_rhyvia)
                 .setContentTitle(title.take(100))
                 .setContentText(body.take(180))
                 .setAutoCancel(true)
@@ -110,5 +113,6 @@ class RhyviaFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val EXTRA_DEEP_LINK_PATH = "app.rhyvia.extra.DEEP_LINK_PATH"
+        const val FCM_DEEP_LINK_PATH_KEY = "deep_link_path"
     }
 }

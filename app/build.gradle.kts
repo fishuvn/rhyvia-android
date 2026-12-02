@@ -34,11 +34,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPPORT_URL", "\"${project.findProperty("RHYVIA_SUPPORT_URL") ?: ""}\"")
         buildConfigField("String", "SUPPORT_EMAIL", "\"${project.findProperty("RHYVIA_SUPPORT_EMAIL") ?: ""}\"")
-
-        // All 4 target ABIs included for debug/CI verification; release AAB/splits restrict to ARM ABIs.
-        ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-        }
     }
 
     flavorDimensions += "env"
@@ -46,6 +41,10 @@ android {
         create("dev") {
             dimension = "env"
             applicationIdSuffix = ".debug"
+            // All 4 ABIs included for emulator & CI ELF alignment verification.
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            }
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"dev\"")
             buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"http://10.0.2.2:3000\"")
             buildConfigField("String", "SUPABASE_URL", "\"\"")
@@ -57,6 +56,10 @@ android {
         create("staging") {
             dimension = "env"
             applicationIdSuffix = ".staging"
+            // Include emulator ABIs alongside ARM for staging QA devices and emulators.
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            }
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"staging\"")
             buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia-staging.vercel.app\"")
             buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("STAGING_SUPABASE_URL") ?: ""}\"")
@@ -71,6 +74,10 @@ android {
         }
         create("prod") {
             dimension = "env"
+            // Production Play Store AAB strictly ships ARM ABIs (arm64-v8a + armeabi-v7a).
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            }
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"prod\"")
             buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia.app\"")
             buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("PROD_SUPABASE_URL") ?: ""}\"")

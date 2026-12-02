@@ -175,6 +175,10 @@ class MediaUploadAndCacheTest {
             advanceUntilIdle()
             assertThat(controller.state.value).isInstanceOf(MediaUploadUiState.Succeeded::class.java)
             assertThat(cache.get("33333333-3333-4333-8333-333333333333", MediaImageVariant.CARD)).isNull()
+
+            // Dismiss resets terminal state back to Idle
+            controller.dismissResult()
+            assertThat(controller.state.value).isEqualTo(MediaUploadUiState.Idle)
         }
 
     @Test

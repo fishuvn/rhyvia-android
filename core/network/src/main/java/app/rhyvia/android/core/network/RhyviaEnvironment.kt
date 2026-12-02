@@ -72,6 +72,9 @@ data class RhyviaEnvironment(
 
     fun supabaseFunctionUrl(functionName: String): String = "${supabaseUrl.trimEnd('/')}/functions/v1/$functionName"
 
+    val supabaseAuthTokenUrl: String
+        get() = "${supabaseUrl.trimEnd('/')}/auth/v1/token"
+
     val oauthRedirectUri: String
         get() = "$oauthCallbackScheme://auth/callback"
 
