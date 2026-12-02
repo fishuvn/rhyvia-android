@@ -45,6 +45,8 @@ import app.rhyvia.android.core.model.ProblemReportRecord
 import app.rhyvia.android.core.model.PushPermissionStatus
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestRecord
+import app.rhyvia.android.legal.AboutAndLegalSection
+import app.rhyvia.android.legal.AboutAppMetadata
 import app.rhyvia.android.moderation.ModerationConsoleCallbacks
 import app.rhyvia.android.moderation.ModerationConsoleScreen
 import app.rhyvia.android.moderation.ModerationUiState
@@ -60,6 +62,7 @@ enum class ProfileHubTab(
     PREFERENCES("Preferences"),
     CONTRIBUTIONS("Contributions"),
     MODERATION("Moderation"),
+    ABOUT("About & Legal"),
 }
 
 data class ProfileHubCallbacks(
@@ -81,6 +84,7 @@ data class ProfileHubState(
     val contributions: VenueContributionsUiState,
     val profile: ProfileAndAccountUiState = ProfileAndAccountUiState(),
     val moderation: ModerationUiState = ModerationUiState(),
+    val about: AboutAppMetadata? = null,
 )
 
 @Composable
@@ -165,6 +169,10 @@ private fun ProfileHubTabBody(
         ProfileHubTab.MODERATION ->
             callbacks.moderationCallbacks?.let { mCallbacks ->
                 ModerationConsoleScreen(state = state.moderation, callbacks = mCallbacks)
+            }
+        ProfileHubTab.ABOUT ->
+            state.about?.let { aboutMeta ->
+                AboutAndLegalSection(metadata = aboutMeta)
             }
     }
 }

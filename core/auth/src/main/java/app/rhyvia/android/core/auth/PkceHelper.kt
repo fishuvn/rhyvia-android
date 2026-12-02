@@ -56,7 +56,7 @@ sealed interface AuthCallbackResult {
  * Rejects untrusted hosts and arbitrary schemes.
  */
 object AuthCallbackParser {
-    private val allowedHttpsHosts = setOf("rhyvia.app", "staging.rhyvia.app")
+    private val allowedHttpsHosts = setOf("rhyvia.app", "staging.rhyvia.app", "rhyvia-staging.vercel.app")
     private val allowedCustomSchemes = setOf("rhyvia", "rhyvia-staging", "rhyvia-dev")
 
     fun parse(rawUri: String): AuthCallbackResult {

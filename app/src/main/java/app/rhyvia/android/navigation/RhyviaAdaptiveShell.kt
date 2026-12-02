@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.rhyvia.android.BuildConfig
 import app.rhyvia.android.catalog.CatalogViewModel
 import app.rhyvia.android.catalog.GamesDirectoryCallbacks
 import app.rhyvia.android.catalog.GamesDirectoryScreen
@@ -27,9 +28,11 @@ import app.rhyvia.android.core.model.AbuseReportDraft
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.model.VenueChangeRequestType
+import app.rhyvia.android.core.network.RhyviaEnvironment
 import app.rhyvia.android.forum.ForumCallbacks
 import app.rhyvia.android.forum.ForumScreen
 import app.rhyvia.android.forum.ForumViewModel
+import app.rhyvia.android.legal.AboutAppMetadata
 import app.rhyvia.android.moderation.AbuseReportDialog
 import app.rhyvia.android.moderation.ModerationConsoleCallbacks
 import app.rhyvia.android.moderation.ModerationViewModel
@@ -243,6 +246,21 @@ private fun ProfileHubRoute(
                 contributions = contributionsState,
                 profile = profileState,
                 moderation = moderationState,
+                about =
+                    AboutAppMetadata(
+                        versionName = BuildConfig.VERSION_NAME,
+                        versionCode = BuildConfig.VERSION_CODE,
+                        environment =
+                            RhyviaEnvironment(
+                                name = BuildConfig.RHYVIA_ENV_NAME,
+                                webOrigin = BuildConfig.RHYVIA_WEB_ORIGIN,
+                                supabaseUrl = BuildConfig.SUPABASE_URL,
+                                supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
+                                oauthCallbackScheme = BuildConfig.OAUTH_CALLBACK_SCHEME,
+                                supportUrl = BuildConfig.SUPPORT_URL,
+                                supportEmail = BuildConfig.SUPPORT_EMAIL,
+                            ),
+                    ),
             ),
         callbacks =
             ProfileHubCallbacks(

@@ -37,6 +37,8 @@ object AppConfigModule {
             supabaseUrl = BuildConfig.SUPABASE_URL,
             supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
             oauthCallbackScheme = BuildConfig.OAUTH_CALLBACK_SCHEME,
+            supportUrl = BuildConfig.SUPPORT_URL,
+            supportEmail = BuildConfig.SUPPORT_EMAIL,
         )
 
     @Provides
