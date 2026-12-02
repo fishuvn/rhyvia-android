@@ -415,15 +415,15 @@ private fun readStreamWithinLimit(connection: HttpURLConnection): ByteArray? =
         val buf = ByteArray(STREAM_BUFFER_BYTES)
         var total = 0
         var exceeded = false
-        while (true) {
-            val read = input.read(buf)
-            if (read < 0) break
+        var read = input.read(buf)
+        while (read >= 0 && !exceeded) {
             total += read
             if (total > MediaPolicyConstants.VENUE_PHOTO_MAX_BYTES) {
                 exceeded = true
-                break
+            } else {
+                out.write(buf, 0, read)
+                read = input.read(buf)
             }
-            out.write(buf, 0, read)
         }
         if (exceeded) null else out.toByteArray()
     }
