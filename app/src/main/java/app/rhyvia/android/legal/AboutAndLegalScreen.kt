@@ -34,12 +34,6 @@ import app.rhyvia.android.core.model.OpenSourceNotice
 import app.rhyvia.android.core.model.OpenSourceNoticesCatalog
 import app.rhyvia.android.core.network.RhyviaEnvironment
 
-data class AboutAppMetadata(
-    val versionName: String,
-    val versionCode: Int,
-    val environment: RhyviaEnvironment,
-)
-
 @Composable
 fun AboutAndLegalSection(
     metadata: AboutAppMetadata,
@@ -71,10 +65,7 @@ fun AboutAndLegalSection(
             )
         }
         items(filteredNotices, key = { it.id }) { notice ->
-            OpenSourceNoticeCard(
-                notice = notice,
-                onInspect = { selectedNotice = notice },
-            )
+            OpenSourceNoticeCard(notice = notice, onInspect = { selectedNotice = notice })
         }
     }
 
@@ -92,23 +83,25 @@ fun AboutAndLegalSection(
     selectedNotice?.let { notice ->
         NoticeTextDialog(
             title = "${notice.name} (${notice.spdxLicense})",
-            body =
-                buildString {
-                    appendLine("Component: ${notice.coordinate}")
-                    appendLine("Version: ${notice.version}")
-                    appendLine("Copyright: ${notice.copyrightHolder}")
-                    appendLine("Source: ${notice.sourceUrl}")
-                    appendLine()
-                    appendLine(notice.notes)
-                    appendLine()
-                    appendLine("---")
-                    appendLine()
-                    append(OpenSourceNoticesCatalog.licenseFullText(notice.spdxLicense))
-                },
+            body = formatNoticeBody(notice),
             onDismiss = { selectedNotice = null },
         )
     }
 }
+
+private fun formatNoticeBody(notice: OpenSourceNotice): String =
+    buildString {
+        appendLine("Component: ${notice.coordinate}")
+        appendLine("Version: ${notice.version}")
+        appendLine("Copyright: ${notice.copyrightHolder}")
+        appendLine("Source: ${notice.sourceUrl}")
+        appendLine()
+        appendLine(notice.notes)
+        appendLine()
+        appendLine("---")
+        appendLine()
+        append(OpenSourceNoticesCatalog.licenseFullText(notice.spdxLicense))
+    }
 
 @Composable
 private fun AppBuildInfoCard(metadata: AboutAppMetadata) {

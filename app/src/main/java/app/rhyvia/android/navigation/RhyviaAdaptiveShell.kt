@@ -246,21 +246,7 @@ private fun ProfileHubRoute(
                 contributions = contributionsState,
                 profile = profileState,
                 moderation = moderationState,
-                about =
-                    AboutAppMetadata(
-                        versionName = BuildConfig.VERSION_NAME,
-                        versionCode = BuildConfig.VERSION_CODE,
-                        environment =
-                            RhyviaEnvironment(
-                                name = BuildConfig.RHYVIA_ENV_NAME,
-                                webOrigin = BuildConfig.RHYVIA_WEB_ORIGIN,
-                                supabaseUrl = BuildConfig.SUPABASE_URL,
-                                supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
-                                oauthCallbackScheme = BuildConfig.OAUTH_CALLBACK_SCHEME,
-                                supportUrl = BuildConfig.SUPPORT_URL,
-                                supportEmail = BuildConfig.SUPPORT_EMAIL,
-                            ),
-                    ),
+                about = buildAboutAppMetadata(),
             ),
         callbacks =
             ProfileHubCallbacks(
@@ -294,6 +280,22 @@ private fun ProfileHubRoute(
         modifier = modifier,
     )
 }
+
+private fun buildAboutAppMetadata(): AboutAppMetadata =
+    AboutAppMetadata(
+        versionName = BuildConfig.VERSION_NAME,
+        versionCode = BuildConfig.VERSION_CODE,
+        environment =
+            RhyviaEnvironment(
+                name = BuildConfig.RHYVIA_ENV_NAME,
+                webOrigin = BuildConfig.RHYVIA_WEB_ORIGIN,
+                supabaseUrl = BuildConfig.SUPABASE_URL,
+                supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
+                oauthCallbackScheme = BuildConfig.OAUTH_CALLBACK_SCHEME,
+                supportUrl = BuildConfig.SUPPORT_URL,
+                supportEmail = BuildConfig.SUPPORT_EMAIL,
+            ),
+    )
 
 @Composable
 private fun VenueDiscoveryRoute(
