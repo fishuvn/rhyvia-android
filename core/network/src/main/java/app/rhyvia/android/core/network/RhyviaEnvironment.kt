@@ -10,9 +10,35 @@ data class RhyviaEnvironment(
     val supabaseUrl: String,
     val supabaseAnonKey: String,
     val oauthCallbackScheme: String,
+    val supportUrl: String = "",
+    val supportEmail: String = "",
 ) {
     val isSupabaseConfigured: Boolean
         get() = supabaseUrl.startsWith("https://") && supabaseAnonKey.isNotBlank()
+
+    val privacyPolicyUrl: String
+        get() = "${webOrigin.trimEnd('/')}/privacy"
+
+    val termsOfServiceUrl: String
+        get() = "${webOrigin.trimEnd('/')}/terms"
+
+    val accountDeletionUrl: String
+        get() = "${webOrigin.trimEnd('/')}/account/delete"
+
+    val validatedSupportUrl: String?
+        get() =
+            supportUrl
+                .trim()
+                .takeIf { it.startsWith("https://") && !PLACEHOLDER_RE.containsMatchIn(it) }
+
+    val validatedSupportEmail: String?
+        get() =
+            supportEmail
+                .trim()
+                .takeIf { EMAIL_RE.matches(it) && !PLACEHOLDER_RE.containsMatchIn(it) }
+
+    val hasConfiguredSupport: Boolean
+        get() = validatedSupportUrl != null || validatedSupportEmail != null
 
     val metaEndpointUrl: String
         get() = "${webOrigin.trimEnd('/')}/api/v1/meta"
@@ -39,4 +65,10 @@ data class RhyviaEnvironment(
 
     val oauthRedirectUri: String
         get() = "$oauthCallbackScheme://auth/callback"
+
+    companion object {
+        private val EMAIL_RE = Regex("^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$")
+        private val PLACEHOLDER_RE =
+            Regex("example\\.(com|org|net|invalid)|placeholder|todo|replace_with", RegexOption.IGNORE_CASE)
+    }
 }

@@ -30,8 +30,10 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0-m1"
+        versionName = "0.1.0-rc.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SUPPORT_URL", "\"${project.findProperty("RHYVIA_SUPPORT_URL") ?: ""}\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"${project.findProperty("RHYVIA_SUPPORT_EMAIL") ?: ""}\"")
 
         // All 4 target ABIs included for debug/CI verification; release AAB/splits restrict to ARM ABIs.
         ndk {
@@ -49,14 +51,14 @@ android {
             buildConfigField("String", "SUPABASE_URL", "\"\"")
             buildConfigField("String", "SUPABASE_ANON_KEY", "\"\"")
             buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia-dev\"")
-            manifestPlaceholders["appLinksHost"] = "staging.rhyvia.app"
+            manifestPlaceholders["appLinksHost"] = "rhyvia-staging.vercel.app"
             manifestPlaceholders["oauthScheme"] = "rhyvia-dev"
         }
         create("staging") {
             dimension = "env"
             applicationIdSuffix = ".staging"
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"staging\"")
-            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://staging.rhyvia.app\"")
+            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia-staging.vercel.app\"")
             buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("STAGING_SUPABASE_URL") ?: ""}\"")
             buildConfigField(
                 "String",
@@ -64,7 +66,7 @@ android {
                 "\"${project.findProperty("STAGING_SUPABASE_ANON_KEY") ?: ""}\"",
             )
             buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia-staging\"")
-            manifestPlaceholders["appLinksHost"] = "staging.rhyvia.app"
+            manifestPlaceholders["appLinksHost"] = "rhyvia-staging.vercel.app"
             manifestPlaceholders["oauthScheme"] = "rhyvia-staging"
         }
         create("prod") {
