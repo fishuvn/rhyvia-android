@@ -55,14 +55,6 @@ import app.rhyvia.android.venue.VenueDiscoveryScreen
 import app.rhyvia.android.venue.VenueDiscoveryViewModel
 import app.rhyvia.android.venue.VenuePhotoUploadHost
 
-data class DeepLinkRouteTarget(
-    val destination: TopLevelDestination,
-    val venueSlug: String? = null,
-    val forumThreadId: String? = null,
-    val forumPostId: String? = null,
-    val profileTab: ProfileHubTab? = null,
-)
-
 internal fun mapProfileDeepLinkTab(tab: String?): ProfileHubTab =
     when (tab) {
         "contributions" -> ProfileHubTab.CONTRIBUTIONS

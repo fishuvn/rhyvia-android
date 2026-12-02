@@ -1,6 +1,5 @@
 package app.rhyvia.android.venue
 
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,19 +50,9 @@ import app.rhyvia.android.core.model.InventoryStatus
 import app.rhyvia.android.core.model.PublicVenueDetailResponse
 import app.rhyvia.android.core.model.VenueDiscoveryGeometry
 import app.rhyvia.android.core.model.VenueSummary
-import app.rhyvia.android.media.MediaImageCache
 import app.rhyvia.android.media.MediaUploadCallbacks
 import app.rhyvia.android.media.MediaUploadUiState
 import app.rhyvia.android.media.VenuePhotoGallerySection
-
-data class VenuePhotoUploadHost(
-    val imageCache: MediaImageCache? = null,
-    val uploadState: MediaUploadUiState = MediaUploadUiState.Idle,
-    val onSelectPhotoUri: (venueId: String, uri: Uri) -> Unit,
-    val onRetryUpload: () -> Unit = {},
-    val onCancelUpload: () -> Unit = {},
-    val onDismissStatus: () -> Unit = {},
-)
 
 @Composable
 fun CabinetCountBadge(
@@ -619,38 +608,16 @@ private fun VenueDetailLoadedCard(
                 Text(text = "Hours: $hours", style = MaterialTheme.typography.bodySmall)
             }
             VenueFreshnessBlock(verifiedText = verifiedText, confirmedText = confirmedText)
-            if (onOpenReportProblem != null || onOpenSuggestEdit != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (onOpenReportProblem != null) {
-                        OutlinedButton(
-                            onClick = { onOpenReportProblem(venue.id, null) },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                        ) { Text("Report issue") }
-                    }
-                    if (onOpenSuggestEdit != null) {
-                        OutlinedButton(
-                            onClick = { onOpenSuggestEdit(venue.id) },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                        ) { Text("Suggest edit") }
-                    }
-                }
-            }
-            if (detail.photos.isNotEmpty() || photoUploadHost != null) {
-                VenuePhotoGallerySection(
-                    photos = detail.photos,
-                    imageCache = photoUploadHost?.imageCache,
-                    uploadState = photoUploadHost?.uploadState ?: MediaUploadUiState.Idle,
-                    uploadCallbacks =
-                        photoUploadHost?.let { host ->
-                            MediaUploadCallbacks(
-                                onSelectPhotoUri = { uri -> host.onSelectPhotoUri(venue.id, uri) },
-                                onRetryUpload = host.onRetryUpload,
-                                onCancelUpload = host.onCancelUpload,
-                                onDismissStatus = host.onDismissStatus,
-                            )
-                        },
-                )
-            }
+            VenueDetailContributionActions(
+                venueId = venue.id,
+                onOpenReportProblem = onOpenReportProblem,
+                onOpenSuggestEdit = onOpenSuggestEdit,
+            )
+            VenueDetailPhotoBlock(
+                venueId = venue.id,
+                detail = detail,
+                photoUploadHost = photoUploadHost,
+            )
             Text(
                 text = "Cabinets (${venue.workingCabinetCount}/${venue.totalCabinetCount} working)",
                 style = MaterialTheme.typography.titleSmall,
@@ -922,3 +889,50 @@ private fun EmptyStateCard(
         }
     }
 }
+
+@Composable
+private fun VenueDetailContributionActions(
+    venueId: String,
+    onOpenReportProblem: ((String, String?) -> Unit)?,
+    onOpenSuggestEdit: ((String) -> Unit)?,
+) {
+    if (onOpenReportProblem == null && onOpenSuggestEdit == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (onOpenReportProblem != null) {
+            OutlinedButton(
+                onClick = { onOpenReportProblem(venueId, null) },
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+            ) { Text("Report issue") }
+        }
+        if (onOpenSuggestEdit != null) {
+            OutlinedButton(
+                onClick = { onOpenSuggestEdit(venueId) },
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+            ) { Text("Suggest edit") }
+        }
+    }
+}
+
+@Composable
+private fun VenueDetailPhotoBlock(
+    venueId: String,
+    detail: PublicVenueDetailResponse,
+    photoUploadHost: VenuePhotoUploadHost?,
+) {
+    if (detail.photos.isEmpty() && photoUploadHost == null) return
+    VenuePhotoGallerySection(
+        photos = detail.photos,
+        imageCache = photoUploadHost?.imageCache,
+        uploadState = photoUploadHost?.uploadState ?: MediaUploadUiState.Idle,
+        uploadCallbacks =
+            photoUploadHost?.let { host ->
+                MediaUploadCallbacks(
+                    onSelectPhotoUri = { uri -> host.onSelectPhotoUri(venueId, uri) },
+                    onRetryUpload = host.onRetryUpload,
+                    onCancelUpload = host.onCancelUpload,
+                    onDismissStatus = host.onDismissStatus,
+                )
+            },
+    )
+}
+
