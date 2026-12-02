@@ -8,6 +8,7 @@ import app.rhyvia.android.core.auth.SessionStorage
 import app.rhyvia.android.core.auth.StoredAuthSession
 import app.rhyvia.android.core.database.CacheDao
 import app.rhyvia.android.core.network.RhyviaEnvironment
+import app.rhyvia.android.media.MediaImageCache
 import app.rhyvia.android.notifications.RhyviaNotificationChannels
 import dagger.Module
 import dagger.Provides
@@ -48,9 +49,14 @@ object AppConfigModule {
 
     @Provides
     @Singleton
+    fun provideMediaImageCache(): MediaImageCache = MediaImageCache()
+
+    @Provides
+    @Singleton
     fun provideAuthSessionCoordinator(
         sessionStorage: SessionStorage,
         cacheDao: CacheDao,
+        mediaImageCache: MediaImageCache,
     ): AuthSessionCoordinator =
         AuthSessionCoordinator(
             storage = sessionStorage,
@@ -62,6 +68,7 @@ object AppConfigModule {
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() {
                         cacheDao.clearAccountScopedProfile()
+                        mediaImageCache.clearAll()
                     }
                 },
         )

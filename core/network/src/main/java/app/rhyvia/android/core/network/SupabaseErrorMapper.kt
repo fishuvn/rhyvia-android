@@ -56,14 +56,22 @@ object SupabaseErrorMapper {
         upperMessage: String,
         retryAfterSeconds: Int?,
     ): AppError? =
-        mapAuthAndThrottleSignal(upperMessage, retryAfterSeconds)
+        mapAuthAndThrottleSignal(pgCode, upperMessage, retryAfterSeconds)
             ?: mapConstraintAndAccessSignal(pgCode, upperMessage)
 
     private fun mapAuthAndThrottleSignal(
+        pgCode: String?,
         upperMessage: String,
         retryAfterSeconds: Int?,
     ): AppError? =
         when {
+            pgCode?.equals("UPLOAD_EXPIRED", ignoreCase = true) == true ||
+                upperMessage.contains("UPLOAD_EXPIRED") ->
+                AppError(
+                    code = CanonicalErrorCode.UPLOAD_EXPIRED,
+                    message = "Upload authorization has expired. Request a new upload authorization.",
+                    retryable = true,
+                )
             upperMessage.contains("UNAUTHENTICATED") ->
                 AppError(
                     code = CanonicalErrorCode.UNAUTHENTICATED,
@@ -173,6 +181,12 @@ object SupabaseErrorMapper {
                     code = CanonicalErrorCode.CONFLICT,
                     message = "This submission was already received.",
                     retryable = false,
+                )
+            410 ->
+                AppError(
+                    code = CanonicalErrorCode.UPLOAD_EXPIRED,
+                    message = msg.ifBlank { "Upload authorization has expired. Request a new upload authorization." },
+                    retryable = true,
                 )
             429 ->
                 AppError(

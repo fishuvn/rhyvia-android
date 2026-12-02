@@ -137,4 +137,17 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideModerationRemoteDataSource(client: ModerationApiClient): ModerationRemoteDataSource = client
+
+    @Provides
+    @Singleton
+    fun provideMediaApiClient(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        @Named("appVersionName") appVersionName: String,
+        json: Json,
+    ): MediaApiClient = MediaApiClient(httpClient, environment, appVersionName, json)
+
+    @Provides
+    @Singleton
+    fun provideMediaRemoteDataSource(client: MediaApiClient): MediaRemoteDataSource = client
 }

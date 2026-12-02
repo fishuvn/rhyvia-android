@@ -54,6 +54,15 @@ data class RhyviaEnvironment(
 
     fun venueDetailEndpointUrl(slug: String): String = "${webOrigin.trimEnd('/')}/api/venues/$slug"
 
+    val mediaUploadAuthorizationsUrl: String
+        get() = "${webOrigin.trimEnd('/')}/api/v1/media/upload-authorizations"
+
+    fun mediaCompleteEndpointUrl(mediaId: String): String = "${webOrigin.trimEnd('/')}/api/v1/media/$mediaId/complete"
+
+    fun mediaResolveUrlEndpoint(mediaId: String): String = "${webOrigin.trimEnd('/')}/api/v1/media/$mediaId/url"
+
+    fun mediaDeleteEndpointUrl(mediaId: String): String = "${webOrigin.trimEnd('/')}/api/v1/media/$mediaId"
+
     val supabaseRestGamesUrl: String
         get() = "${supabaseUrl.trimEnd('/')}/rest/v1/games"
 
