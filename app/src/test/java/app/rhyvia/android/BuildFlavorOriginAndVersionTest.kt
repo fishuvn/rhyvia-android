@@ -19,15 +19,15 @@ class BuildFlavorOriginAndVersionTest {
         val stagingBlock = gradleText.substringAfter("create(\"staging\")").substringBefore("create(\"prod\")")
         val prodBlock = gradleText.substringAfter("create(\"prod\")").substringBefore("buildTypes")
 
-        assertThat(stagingBlock).contains("\"https://rhyvia-staging.vercel.app\"")
+        assertThat(stagingBlock).contains("\\\"https://rhyvia-staging.vercel.app\\\"")
         assertThat(stagingBlock).contains("manifestPlaceholders[\"appLinksHost\"] = \"rhyvia-staging.vercel.app\"")
-        assertThat(stagingBlock).contains("\"rhyvia-staging\"")
-        assertThat(stagingBlock).doesNotContain("\"https://rhyvia.app\"")
-        assertThat(stagingBlock).doesNotContain("\"rhyvia\"")
+        assertThat(stagingBlock).contains("\\\"rhyvia-staging\\\"")
+        assertThat(stagingBlock).doesNotContain("\\\"https://rhyvia.app\\\"")
+        assertThat(stagingBlock).doesNotContain("\\\"rhyvia\\\"")
 
-        assertThat(prodBlock).contains("\"https://rhyvia.app\"")
+        assertThat(prodBlock).contains("\\\"https://rhyvia.app\\\"")
         assertThat(prodBlock).contains("manifestPlaceholders[\"appLinksHost\"] = \"rhyvia.app\"")
-        assertThat(prodBlock).contains("\"rhyvia\"")
+        assertThat(prodBlock).contains("\\\"rhyvia\\\"")
         assertThat(prodBlock).doesNotContain("rhyvia-staging")
         assertThat(prodBlock).doesNotContain("vercel.app")
     }
