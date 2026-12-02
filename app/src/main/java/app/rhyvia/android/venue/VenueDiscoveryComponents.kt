@@ -935,4 +935,3 @@ private fun VenueDetailPhotoBlock(
             },
     )
 }
-
