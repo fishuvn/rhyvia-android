@@ -10,6 +10,7 @@ class LegalNoticesCatalogTest {
         assertThat(ids).containsAtLeast(
             "rhyvia-android",
             "maplibre-native-android",
+            "maplibre-native-cpp-third-party",
             "supabase-kt",
             "androidx-jetpack",
             "dagger-hilt",
@@ -32,10 +33,24 @@ class LegalNoticesCatalogTest {
     @Test
     fun `search filters notices case-insensitively and returns full license texts`() {
         val maplibre = OpenSourceNoticesCatalog.search("maplibre")
-        assertThat(maplibre).hasSize(1)
-        assertThat(maplibre.first().spdxLicense).isEqualTo("BSD-2-Clause")
+        assertThat(maplibre.map { it.id })
+            .containsExactly("maplibre-native-android", "maplibre-native-cpp-third-party")
+        val sdkEntry = maplibre.first { it.id == "maplibre-native-android" }
+        assertThat(sdkEntry.spdxLicense).isEqualTo("BSD-2-Clause")
         assertThat(OpenSourceNoticesCatalog.licenseFullText("BSD-2-Clause")).contains("BSD 2-Clause")
-        assertThat(OpenSourceNoticesCatalog.licenseFullText("Apache-2.0")).contains("Apache License, Version 2.0")
+        assertThat(OpenSourceNoticesCatalog.licenseFullText("MapLibre-Third-Party"))
+            .contains("libmaplibre.so")
+        assertThat(OpenSourceNoticesCatalog.licenseFullText("MapLibre-Third-Party"))
+            .contains("earcut.hpp")
+
+        val apache = OpenSourceNoticesCatalog.licenseFullText("Apache-2.0")
+        assertThat(apache).contains("Apache License\nVersion 2.0, January 2004")
+        assertThat(apache).contains("1. Definitions.")
+        assertThat(apache).contains("4. Redistribution.")
+        assertThat(apache).contains("6. Trademarks.")
+        assertThat(apache).contains("9. Accepting Warranty or Additional Liability.")
+        assertThat(apache).contains("END OF TERMS AND CONDITIONS")
+
         assertThat(OpenSourceNoticesCatalog.licenseFullText("MIT")).contains("MIT License")
         assertThat(OpenSourceNoticesCatalog.licenseFullText("ODbL-1.0")).contains("OpenStreetMap")
     }

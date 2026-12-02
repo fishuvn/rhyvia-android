@@ -14,8 +14,10 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
         android:label="RHYVIA"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true">
 
         <activity
@@ -37,6 +39,7 @@
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/venues/" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/songs" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/forum/" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/profile" />
             </intent-filter>
 
             <!-- Custom scheme OAuth PKCE fallback -->

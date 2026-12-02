@@ -2,10 +2,9 @@ package app.rhyvia.android
 
 import android.app.Application
 import app.rhyvia.android.core.auth.AuthSessionCoordinator
-import app.rhyvia.android.core.auth.AuthTokenRefresher
 import app.rhyvia.android.core.auth.LocalCacheWiper
 import app.rhyvia.android.core.auth.SessionStorage
-import app.rhyvia.android.core.auth.StoredAuthSession
+import app.rhyvia.android.core.auth.SupabaseAuthTokenRefresher
 import app.rhyvia.android.core.database.CacheDao
 import app.rhyvia.android.core.network.RhyviaEnvironment
 import app.rhyvia.android.media.MediaImageCache
@@ -15,6 +14,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
+import io.ktor.client.HttpClient
+import kotlinx.serialization.json.Json
 import javax.inject.Named
 import javax.inject.Singleton
 
@@ -53,17 +54,29 @@ object AppConfigModule {
 
     @Provides
     @Singleton
+    fun provideSupabaseAuthTokenRefresher(
+        httpClient: HttpClient,
+        environment: RhyviaEnvironment,
+        json: Json,
+    ): SupabaseAuthTokenRefresher =
+        SupabaseAuthTokenRefresher(
+            httpClient = httpClient,
+            environment = environment,
+            json = json,
+        )
+
+    @Provides
+    @Singleton
     fun provideAuthSessionCoordinator(
         sessionStorage: SessionStorage,
+        authTokenRefresher: SupabaseAuthTokenRefresher,
         cacheDao: CacheDao,
         mediaImageCache: MediaImageCache,
     ): AuthSessionCoordinator =
         AuthSessionCoordinator(
             storage = sessionStorage,
-            refresher =
-                object : AuthTokenRefresher {
-                    override suspend fun refresh(refreshToken: String): StoredAuthSession? = null
-                },
+            refresher = authTokenRefresher,
+            codeExchanger = authTokenRefresher,
             cacheWiper =
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() {

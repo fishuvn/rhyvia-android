@@ -1,5 +1,7 @@
 package app.rhyvia.android.core.model
 
+import java.net.URI
+
 sealed interface RhyviaDeepLink {
     data class VenueDetail(
         val slug: String,
@@ -26,8 +28,13 @@ sealed interface RhyviaDeepLink {
  */
 object DeepLinkValidator {
     private const val MAX_PATH_LENGTH = 256
+    private const val MAX_URI_LENGTH = 512
     private val SAFE_PATH_RE = Regex("^/[a-zA-Z0-9/_?=&%-]+$")
     private val ALLOWED_PROFILE_TABS = setOf("contributions", "security", "notifications")
+    private val UNSAFE_ENCODED_TOKENS = listOf("..", "//", "\\", "%2e", "%2f", "%5c")
+
+    val DEFAULT_ALLOWED_APP_LINK_HOSTS: Set<String> =
+        setOf("rhyvia.app", "staging.rhyvia.app", "rhyvia-staging.vercel.app")
 
     fun parse(rawPath: String?): RhyviaDeepLink? {
         val clean = rawPath?.trim().orEmpty()
@@ -36,6 +43,48 @@ object DeepLinkValidator {
         val pathPart = if (queryIdx >= 0) clean.substring(0, queryIdx) else clean
         val queryPart = if (queryIdx >= 0) clean.substring(queryIdx + 1) else null
         return matchRoute(pathPart, parseQueryParams(queryPart))
+    }
+
+    /**
+     * Validates an inbound HTTPS App Link URI (`https://<allowed-host>/<path>[?<query>]`) and
+     * delegates path/query matching to [parse]. Rejects non-HTTPS schemes, untrusted hosts,
+     * userInfo/custom ports, and raw or percent-encoded path traversal sequences.
+     */
+    fun parseAppLinkUri(
+        rawUri: String?,
+        allowedHosts: Set<String> = DEFAULT_ALLOWED_APP_LINK_HOSTS,
+    ): RhyviaDeepLink? {
+        val clean = rawUri?.trim().orEmpty()
+        if (!hasSafeUriEnvelope(clean)) return null
+        val uri = runCatching { URI(clean) }.getOrNull() ?: return null
+        if (!isTrustedHttpsAuthority(uri, allowedHosts)) return null
+        val rawPath = uri.rawPath.orEmpty()
+        val rawQuery = uri.rawQuery
+        val relativePath = if (rawQuery.isNullOrEmpty()) rawPath else "$rawPath?$rawQuery"
+        return parse(relativePath)
+    }
+
+    private fun hasSafeUriEnvelope(clean: String): Boolean {
+        if (clean.isEmpty() || clean.length > MAX_URI_LENGTH) return false
+        val lowered = clean.lowercase()
+        val hasControl = clean.any { it == '\r' || it == '\n' || it == '\t' }
+        val withoutScheme = lowered.removePrefix("https://")
+        return !hasControl &&
+            lowered.startsWith("https://") &&
+            UNSAFE_ENCODED_TOKENS.none { token -> withoutScheme.contains(token) }
+    }
+
+    private fun isTrustedHttpsAuthority(
+        uri: URI,
+        allowedHosts: Set<String>,
+    ): Boolean {
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        return scheme == "https" &&
+            uri.rawUserInfo == null &&
+            uri.port == -1 &&
+            host != null &&
+            host in allowedHosts
     }
 
     private fun hasSafeSyntax(clean: String): Boolean =

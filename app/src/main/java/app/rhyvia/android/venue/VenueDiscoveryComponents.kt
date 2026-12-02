@@ -1,5 +1,6 @@
 package app.rhyvia.android.venue
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,19 @@ import app.rhyvia.android.core.model.InventoryStatus
 import app.rhyvia.android.core.model.PublicVenueDetailResponse
 import app.rhyvia.android.core.model.VenueDiscoveryGeometry
 import app.rhyvia.android.core.model.VenueSummary
+import app.rhyvia.android.media.MediaImageCache
+import app.rhyvia.android.media.MediaUploadCallbacks
+import app.rhyvia.android.media.MediaUploadUiState
 import app.rhyvia.android.media.VenuePhotoGallerySection
+
+data class VenuePhotoUploadHost(
+    val imageCache: MediaImageCache? = null,
+    val uploadState: MediaUploadUiState = MediaUploadUiState.Idle,
+    val onSelectPhotoUri: (venueId: String, uri: Uri) -> Unit,
+    val onRetryUpload: () -> Unit = {},
+    val onCancelUpload: () -> Unit = {},
+    val onDismissStatus: () -> Unit = {},
+)
 
 @Composable
 fun CabinetCountBadge(
@@ -507,6 +520,7 @@ fun VenueDetailPanel(
     onConfirmCabinetWorking: ((String) -> Unit)? = null,
     onOpenReportProblem: ((String, String?) -> Unit)? = null,
     onOpenSuggestEdit: ((String) -> Unit)? = null,
+    photoUploadHost: VenuePhotoUploadHost? = null,
 ) {
     when (state) {
         VenueDetailSheetState.Closed -> Unit
@@ -547,6 +561,7 @@ fun VenueDetailPanel(
                 onConfirmCabinetWorking = onConfirmCabinetWorking,
                 onOpenReportProblem = onOpenReportProblem,
                 onOpenSuggestEdit = onOpenSuggestEdit,
+                photoUploadHost = photoUploadHost,
                 modifier = modifier,
             )
     }
@@ -563,6 +578,7 @@ private fun VenueDetailLoadedCard(
     onConfirmCabinetWorking: ((String) -> Unit)?,
     onOpenReportProblem: ((String, String?) -> Unit)?,
     onOpenSuggestEdit: ((String) -> Unit)?,
+    photoUploadHost: VenuePhotoUploadHost?,
     modifier: Modifier = Modifier,
 ) {
     val venue = detail.venue
@@ -619,8 +635,21 @@ private fun VenueDetailLoadedCard(
                     }
                 }
             }
-            if (detail.photos.isNotEmpty()) {
-                VenuePhotoGallerySection(photos = detail.photos)
+            if (detail.photos.isNotEmpty() || photoUploadHost != null) {
+                VenuePhotoGallerySection(
+                    photos = detail.photos,
+                    imageCache = photoUploadHost?.imageCache,
+                    uploadState = photoUploadHost?.uploadState ?: MediaUploadUiState.Idle,
+                    uploadCallbacks =
+                        photoUploadHost?.let { host ->
+                            MediaUploadCallbacks(
+                                onSelectPhotoUri = { uri -> host.onSelectPhotoUri(venue.id, uri) },
+                                onRetryUpload = host.onRetryUpload,
+                                onCancelUpload = host.onCancelUpload,
+                                onDismissStatus = host.onDismissStatus,
+                            )
+                        },
+                )
             }
             Text(
                 text = "Cabinets (${venue.workingCabinetCount}/${venue.totalCabinetCount} working)",

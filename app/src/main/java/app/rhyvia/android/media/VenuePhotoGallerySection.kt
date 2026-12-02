@@ -1,6 +1,10 @@
 package app.rhyvia.android.media
 
 import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -19,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Photo
@@ -90,25 +95,88 @@ sealed interface VenuePhotoLoadState {
     ) : VenuePhotoLoadState
 }
 
+data class MediaUploadCallbacks(
+    val onSelectPhotoUri: (Uri) -> Unit,
+    val onRetryUpload: () -> Unit = {},
+    val onCancelUpload: () -> Unit = {},
+    val onDismissStatus: () -> Unit = {},
+)
+
+internal fun MediaUploadUiState.isInFlight(): Boolean =
+    this is MediaUploadUiState.Preparing ||
+        this is MediaUploadUiState.Authorizing ||
+        this is MediaUploadUiState.Uploading ||
+        this is MediaUploadUiState.Finalizing
+
 @Composable
 fun VenuePhotoGallerySection(
     photos: List<PublicVenuePhoto>,
     modifier: Modifier = Modifier,
     imageCache: MediaImageCache? = null,
+    uploadState: MediaUploadUiState = MediaUploadUiState.Idle,
+    uploadCallbacks: MediaUploadCallbacks? = null,
 ) {
-    if (photos.isEmpty()) return
+    if (photos.isEmpty() && uploadCallbacks == null) return
 
     var previewPhoto by remember { mutableStateOf<PublicVenuePhoto?>(null) }
+    val photoPickerLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) {
+                uploadCallbacks?.onSelectPhotoUri?.invoke(uri)
+            }
+        }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = "Venue Photos (${photos.size})",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+        VenuePhotoGalleryHeader(
+            photoCount = photos.size,
+            uploadInFlight = uploadState.isInFlight(),
+            showAddPhoto = uploadCallbacks != null,
+            onAddPhotoClick = {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
         )
+        if (uploadState != MediaUploadUiState.Idle && uploadCallbacks != null) {
+            MediaUploadStatusCard(
+                state = uploadState,
+                onRetry = uploadCallbacks.onRetryUpload,
+                onCancel = uploadCallbacks.onCancelUpload,
+                onDismiss = uploadCallbacks.onDismissStatus,
+            )
+        }
+        VenuePhotoStripList(
+            photos = photos,
+            imageCache = imageCache,
+            onSelectPhoto = { previewPhoto = it },
+        )
+    }
+
+    previewPhoto?.let { activePreview ->
+        VenuePhotoDetailPreviewDialog(
+            photo = activePreview,
+            imageCache = imageCache,
+            onDismiss = { previewPhoto = null },
+        )
+    }
+}
+
+@Composable
+private fun VenuePhotoStripList(
+    photos: List<PublicVenuePhoto>,
+    imageCache: MediaImageCache?,
+    onSelectPhoto: (PublicVenuePhoto) -> Unit,
+) {
+    if (photos.isEmpty()) {
+        Text(
+            text = "No venue photos yet. Add a cabinet or arcade entrance photo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth(),
@@ -117,19 +185,107 @@ fun VenuePhotoGallerySection(
                 VenuePhotoStripTile(
                     photo = photo,
                     imageCache = imageCache,
-                    onClick = { previewPhoto = photo },
+                    onClick = { onSelectPhoto(photo) },
                 )
             }
         }
     }
+}
 
-    val activePreview = previewPhoto
-    if (activePreview != null) {
-        VenuePhotoDetailPreviewDialog(
-            photo = activePreview,
-            imageCache = imageCache,
-            onDismiss = { previewPhoto = null },
+@Composable
+private fun VenuePhotoGalleryHeader(
+    photoCount: Int,
+    uploadInFlight: Boolean,
+    showAddPhoto: Boolean,
+    onAddPhotoClick: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "Venue Photos ($photoCount)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
         )
+        if (showAddPhoto) {
+            OutlinedButton(
+                onClick = onAddPhotoClick,
+                enabled = !uploadInFlight,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AddAPhoto,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(" Add Photo")
+            }
+        }
+    }
+}
+
+@Composable
+fun MediaUploadStatusCard(
+    state: MediaUploadUiState,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (state) {
+        MediaUploadUiState.Idle -> Unit
+        MediaUploadUiState.Preparing ->
+            MediaUploadInFlightRow("Preparing photo (resizing & stripping EXIF)...", onCancel, modifier)
+        MediaUploadUiState.Authorizing ->
+            MediaUploadInFlightRow("Authorizing upload...", onCancel, modifier)
+        is MediaUploadUiState.Uploading ->
+            MediaUploadInFlightRow("Uploading photo (${state.percent}%)...", onCancel, modifier)
+        MediaUploadUiState.Finalizing ->
+            MediaUploadInFlightRow("Finalizing photo...", onCancel, modifier)
+        is MediaUploadUiState.Succeeded ->
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier.fillMaxWidth(),
+            ) {
+                StatusPill(label = "Photo uploaded", tone = StatusTone.HEALTHY, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+            }
+        is MediaUploadUiState.Failed ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.fillMaxWidth()) {
+                StatusPill(label = state.error.message, tone = StatusTone.CRITICAL)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.retryable) {
+                        OutlinedButton(onClick = onRetry, modifier = Modifier.heightIn(min = 40.dp)) {
+                            Text("Retry Upload")
+                        }
+                    }
+                    TextButton(onClick = onDismiss) { Text("Dismiss") }
+                }
+            }
+    }
+}
+
+@Composable
+private fun MediaUploadInFlightRow(
+    message: String,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(18.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onCancel) { Text("Cancel") }
     }
 }
 

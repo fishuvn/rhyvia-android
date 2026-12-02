@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rhyvia.android.contributions.VenueContributionsUiState
+import app.rhyvia.android.core.auth.AuthCallbackOutcome
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.DeepLinkValidator
@@ -47,6 +49,8 @@ import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestRecord
 import app.rhyvia.android.legal.AboutAndLegalSection
 import app.rhyvia.android.legal.AboutAppMetadata
+import app.rhyvia.android.media.MediaUploadCallbacks
+import app.rhyvia.android.media.MediaUploadUiState
 import app.rhyvia.android.moderation.ModerationConsoleCallbacks
 import app.rhyvia.android.moderation.ModerationConsoleScreen
 import app.rhyvia.android.moderation.ModerationUiState
@@ -76,6 +80,8 @@ data class ProfileHubCallbacks(
     val onRefreshContributions: () -> Unit,
     val profileCallbacks: ProfileAccountCallbacks? = null,
     val moderationCallbacks: ModerationConsoleCallbacks? = null,
+    val avatarUploadCallbacks: MediaUploadCallbacks? = null,
+    val onDismissAuthCallbackOutcome: () -> Unit = {},
 )
 
 data class ProfileHubState(
@@ -85,13 +91,18 @@ data class ProfileHubState(
     val profile: ProfileAndAccountUiState = ProfileAndAccountUiState(),
     val moderation: ModerationUiState = ModerationUiState(),
     val about: AboutAppMetadata? = null,
+    val avatarUploadState: MediaUploadUiState = MediaUploadUiState.Idle,
+    val authCallbackOutcome: AuthCallbackOutcome = AuthCallbackOutcome.Idle,
 )
 
+@Suppress("LongParameterList")
 @Composable
 fun ProfileNotificationsAndContributionsScreen(
     state: ProfileHubState,
     callbacks: ProfileHubCallbacks,
     initialTab: ProfileHubTab = ProfileHubTab.INBOX,
+    requestedTab: ProfileHubTab? = null,
+    onRequestedTabConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var activeTab by rememberSaveable { mutableStateOf(initialTab) }
@@ -99,6 +110,15 @@ fun ProfileNotificationsAndContributionsScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             callbacks.onPermissionResult(granted)
         }
+
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            activeTab = requestedTab
+            if (requestedTab == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
+            if (requestedTab == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
+            onRequestedTabConsumed()
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -152,7 +172,14 @@ private fun ProfileHubTabBody(
             )
         ProfileHubTab.ACCOUNT ->
             callbacks.profileCallbacks?.let { pCallbacks ->
-                ProfileManagementSection(state = state.profile, callbacks = pCallbacks)
+                ProfileManagementSection(
+                    state = state.profile,
+                    callbacks = pCallbacks,
+                    avatarUploadState = state.avatarUploadState,
+                    avatarUploadCallbacks = callbacks.avatarUploadCallbacks,
+                    authCallbackOutcome = state.authCallbackOutcome,
+                    onDismissAuthCallbackOutcome = callbacks.onDismissAuthCallbackOutcome,
+                )
             }
         ProfileHubTab.PREFERENCES ->
             NotificationPreferencesSection(

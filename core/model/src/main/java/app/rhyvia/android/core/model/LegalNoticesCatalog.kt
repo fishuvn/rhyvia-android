@@ -56,6 +56,18 @@ object OpenSourceNoticesCatalog {
                 notes = "Vector map rendering SDK (libmaplibre.so). Preserves upstream BSD-2-Clause and C++ notices.",
             ),
             OpenSourceNotice(
+                id = "maplibre-native-cpp-third-party",
+                name = "MapLibre Native C++ Third-Party Notices",
+                coordinate = "org.maplibre.gl:android-sdk-opengl (libmaplibre.so)",
+                version = "13.7.1",
+                spdxLicense = "MapLibre-Third-Party",
+                copyrightHolder = "MapLibre Native & vendored C++ upstream authors",
+                sourceUrl = "https://github.com/maplibre/maplibre-native/blob/main/LICENSE.md",
+                notes =
+                    "Bundled C++ libraries linked into libmaplibre.so (earcut, geojson-vt, protozero, " +
+                        "supercluster, RapidJSON, ICU, HarfBuzz, FreeType, libpng, libjpeg-turbo, libwebp, zlib).",
+            ),
+            OpenSourceNotice(
                 id = "supabase-kt",
                 name = "Supabase Kotlin SDK (auth-kt, postgrest-kt, storage-kt)",
                 coordinate = "io.github.jan-tennert.supabase:bom",
@@ -161,53 +173,11 @@ object OpenSourceNoticesCatalog {
 
     fun licenseFullText(spdxLicense: String): String =
         when (spdxLicense) {
-            "Apache-2.0" -> APACHE_2_TEXT
-            "BSD-2-Clause" -> BSD_2_CLAUSE_TEXT
-            "MIT" -> MIT_TEXT
-            "ODbL-1.0" -> ODBL_SUMMARY_TEXT
+            "Apache-2.0" -> LicenseFullTexts.APACHE_2_FULL_TEXT
+            "BSD-2-Clause" -> LicenseFullTexts.BSD_2_CLAUSE_TEXT
+            "MapLibre-Third-Party" -> LicenseFullTexts.MAPLIBRE_CPP_THIRD_PARTY_TEXT
+            "MIT" -> LicenseFullTexts.MIT_TEXT
+            "ODbL-1.0" -> LicenseFullTexts.ODBL_SUMMARY_TEXT
             else -> "See upstream repository for complete license terms."
         }
-
-    private const val APACHE_2_TEXT =
-        "Apache License, Version 2.0 (January 2004)\n" +
-            "https://www.apache.org/licenses/LICENSE-2.0\n\n" +
-            "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use " +
-            "this software except in compliance with the License. You may obtain a copy of the " +
-            "License at https://www.apache.org/licenses/LICENSE-2.0.\n\n" +
-            "Unless required by applicable law or agreed to in writing, software distributed " +
-            "under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR " +
-            "CONDITIONS OF ANY KIND, either express or implied. See the License for the specific " +
-            "language governing permissions and limitations under the License."
-
-    private const val BSD_2_CLAUSE_TEXT =
-        "BSD 2-Clause \"Simplified\" License\n\n" +
-            "Redistribution and use in source and binary forms, with or without modification, " +
-            "are permitted provided that the following conditions are met:\n" +
-            "1. Redistributions of source code must retain the above copyright notice, this list " +
-            "of conditions and the following disclaimer.\n" +
-            "2. Redistributions in binary form must reproduce the above copyright notice, this " +
-            "list of conditions and the following disclaimer in the documentation and/or other " +
-            "materials provided with the distribution.\n\n" +
-            "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND " +
-            "ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED " +
-            "WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED."
-
-    private const val MIT_TEXT =
-        "MIT License\n\n" +
-            "Permission is hereby granted, free of charge, to any person obtaining a copy of " +
-            "this software and associated documentation files (the \"Software\"), to deal in the " +
-            "Software without restriction, including without limitation the rights to use, copy, " +
-            "modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, " +
-            "and to permit persons to whom the Software is furnished to do so, subject to the " +
-            "following conditions:\n\n" +
-            "The above copyright notice and this permission notice shall be included in all " +
-            "copies or substantial portions of the Software.\n\n" +
-            "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED."
-
-    private const val ODBL_SUMMARY_TEXT =
-        "Open Database License (ODbL) v1.0\n" +
-            "https://opendatacommons.org/licenses/odbl/1-0/\n\n" +
-            "Map data is © OpenStreetMap contributors and available under the Open Database " +
-            "License (ODbL 1.0). Vector map styles and tiles are rendered via OpenFreeMap. " +
-            "Attribution details: https://www.openstreetmap.org/copyright."
 }

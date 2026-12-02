@@ -7,6 +7,7 @@ import app.rhyvia.android.core.model.MediaImageVariant
 import app.rhyvia.android.core.model.MediaProcessingStatus
 import app.rhyvia.android.core.model.MediaPurpose
 import app.rhyvia.android.core.model.MediaUploadAuthorizationRequest
+import app.rhyvia.android.core.model.MediaUploadGrant
 import app.rhyvia.android.core.model.MediaVisibility
 import com.google.common.truth.Truth.assertThat
 import io.ktor.client.HttpClient
@@ -271,6 +272,57 @@ class MediaApiClientTest {
             val resolved = resolveClient.resolveMediaUrl(null, mediaId, MediaImageVariant.CARD) as ApiOutcome.Success
             assertThat(resolved.data.visibility).isEqualTo(MediaVisibility.PUBLIC)
             assertThat(resolved.data.variant).isEqualTo(MediaImageVariant.CARD)
+        }
+
+    @Test
+    fun `presigned PUT filters Content-Length safely via ByteArrayContent and rejects mismatched length`() =
+        runTest {
+            var observedContentLength: Long? = null
+            var observedContentType: String? = null
+            var observedCustomHeader: String? = null
+            var networkCalls = 0
+            val engine =
+                MockEngine { req ->
+                    networkCalls++
+                    observedContentLength = req.body.contentLength
+                    observedContentType = req.body.contentType?.toString()
+                    observedCustomHeader = req.headers["x-amz-meta-test"]
+                    respond("", HttpStatusCode.OK)
+                }
+            val client = MediaApiClient(HttpClient(engine), env, "0.8.6", json)
+            val payload = byteArrayOf(10, 20, 30, 40)
+
+            val matchingGrant =
+                MediaUploadGrant(
+                    method = "PUT",
+                    url = "https://acct.r2.cloudflarestorage.com/bucket/key.webp?X-Amz-Signature=ok",
+                    headers =
+                        mapOf(
+                            "Content-Type" to "image/webp",
+                            "Content-Length" to "4",
+                            "x-amz-meta-test" to "preserved",
+                        ),
+                    expiresAt = "2026-12-03T01:00:00Z",
+                )
+            val ok = client.uploadBytesToPresignedUrl(matchingGrant, payload, "image/webp")
+            assertThat(ok).isInstanceOf(ApiOutcome.Success::class.java)
+            assertThat(networkCalls).isEqualTo(1)
+            assertThat(observedContentLength).isEqualTo(4L)
+            assertThat(observedContentType).contains("image/webp")
+            assertThat(observedCustomHeader).isEqualTo("preserved")
+
+            val mismatchedGrant =
+                matchingGrant.copy(
+                    headers =
+                        mapOf(
+                            "Content-Type" to "image/webp",
+                            "Content-Length" to "999",
+                        ),
+                )
+            val bad = client.uploadBytesToPresignedUrl(mismatchedGrant, payload, "image/webp") as ApiOutcome.Failure
+            assertThat(bad.error.code).isEqualTo(CanonicalErrorCode.VALIDATION_ERROR)
+            assertThat(bad.error.retryable).isFalse()
+            assertThat(networkCalls).isEqualTo(1)
         }
 
     @Test

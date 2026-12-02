@@ -25,6 +25,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
@@ -143,12 +144,16 @@ class MediaApiClient(
                 httpClient.put(grant.url) {
                     // Presigned R2 PUT strictly sends grant.headers ONLY.
                     // Never send Supabase apikey, Authorization Bearer, or X-Rhyvia-* headers to R2.
+                    // Ktor manages Content-Type and Content-Length via ByteArrayContent; setting
+                    // Content-Length manually throws UnsafeHeaderException.
                     grant.headers.forEach { (name, value) ->
-                        if (!name.equals(HttpHeaders.ContentType, ignoreCase = true)) {
+                        val isManagedByBody =
+                            name.equals(HttpHeaders.ContentType, ignoreCase = true) ||
+                                name.equals(HttpHeaders.ContentLength, ignoreCase = true)
+                        if (!isManagedByBody) {
                             header(name, value)
                         }
                     }
-                    contentType(parsedContentType)
                     onUpload { bytesSentTotal, contentLength ->
                         val total = contentLength ?: bytes.size.toLong()
                         if (total > 0L) {
@@ -156,7 +161,7 @@ class MediaApiClient(
                             onProgressPercent?.invoke(pct)
                         }
                     }
-                    setBody(bytes)
+                    setBody(ByteArrayContent(bytes = bytes, contentType = parsedContentType))
                 }
             if (response.status.isSuccess()) {
                 onProgressPercent?.invoke(100)
@@ -304,16 +309,32 @@ class MediaApiClient(
     private fun validatePresignedUploadGrant(
         grant: MediaUploadGrant,
         bytes: ByteArray,
-    ): AppError? =
-        when {
+    ): AppError? {
+        val declaredContentLength =
+            grant.headers.entries
+                .firstOrNull { it.key.equals(HttpHeaders.ContentLength, ignoreCase = true) }
+                ?.value
+                ?.trim()
+        val parsedDeclaredLength = declaredContentLength?.toLongOrNull()
+        val contentLengthMismatch =
+            declaredContentLength != null &&
+                (parsedDeclaredLength == null || parsedDeclaredLength != bytes.size.toLong())
+        return when {
             !grant.method.equals("PUT", ignoreCase = true) ->
                 AppError(CanonicalErrorCode.VALIDATION_ERROR, "Unsupported upload method: ${grant.method}.", false)
             !grant.url.startsWith("https://") && !grant.url.startsWith("http://") ->
                 AppError(CanonicalErrorCode.VALIDATION_ERROR, "Invalid presigned upload URL.", false)
             bytes.isEmpty() ->
                 AppError(CanonicalErrorCode.VALIDATION_ERROR, "Cannot upload an empty image payload.", false)
+            contentLengthMismatch ->
+                AppError(
+                    CanonicalErrorCode.VALIDATION_ERROR,
+                    "Upload Content-Length header does not match payload byte size.",
+                    false,
+                )
             else -> null
         }
+    }
 
     private fun HttpRequestBuilder.applyMediaApiHeaders(accessToken: String?) {
         if (!accessToken.isNullOrBlank()) {
