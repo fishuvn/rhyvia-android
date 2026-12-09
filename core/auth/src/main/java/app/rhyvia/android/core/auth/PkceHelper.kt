@@ -51,12 +51,12 @@ sealed interface AuthCallbackResult {
 }
 
 /**
- * Parses inbound App Links (https://rhyvia.app/auth/callback, https://staging.rhyvia.app/auth/callback)
+ * Parses inbound App Links (https://rhyvia.fishu.io.vn/auth/callback, https://rhyvia-staging.vercel.app/auth/callback)
  * and custom scheme callbacks (rhyvia://auth/callback, rhyvia-staging://auth/callback, rhyvia-dev://auth/callback).
  * Rejects untrusted hosts and arbitrary schemes.
  */
 object AuthCallbackParser {
-    private val allowedHttpsHosts = setOf("rhyvia.app", "staging.rhyvia.app", "rhyvia-staging.vercel.app")
+    private val allowedHttpsHosts = setOf("rhyvia.fishu.io.vn", "rhyvia-staging.vercel.app")
     private val allowedCustomSchemes = setOf("rhyvia", "rhyvia-staging", "rhyvia-dev")
 
     fun parse(rawUri: String): AuthCallbackResult {

@@ -1,8 +1,8 @@
-# RHYVIA Android — M3.4 Cabinet-Aware Venue Discovery Contract & Architecture
+# RHYVIA Android - M3.4 Cabinet-Aware Venue Discovery Contract & Architecture
 
 ## 1. Backend API Contract (M3.2 Authoritative Reference)
 
-All endpoints run against `RhyviaEnvironment.webOrigin` (`https://rhyvia.app` in production, `https://staging.rhyvia.app` in staging, `http://10.0.2.2:3000` in local dev) and require no authentication (`security: []`).
+All endpoints run against `RhyviaEnvironment.webOrigin` (`https://rhyvia.fishu.io.vn` in production, `https://rhyvia-staging.vercel.app` in staging, `http://10.0.2.2:3000` in local dev) and require no authentication (`security: []`).
 
 ### `GET /api/venues/bounds`
 - **Query parameters**:

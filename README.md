@@ -3,9 +3,9 @@
 Native Kotlin + Jetpack Compose Android application for RHYVIA (phones & tablets).
 
 - **Independent Repository:** Integrates with `/srv/antigravity/maimap` via versioned contracts (`docs/api/openapi.yaml` and `docs/api/SUPABASE_CONTRACTS.md`).
-- **Canonical Production Domain:** `https://rhyvia.app` (`https://staging.rhyvia.app` staging, `http://10.0.2.2:3000` local emulator dev).
+- **Canonical Production Domain:** `https://rhyvia.fishu.io.vn` (`https://rhyvia-staging.vercel.app` staging, `http://10.0.2.2:3000` local emulator dev).
 - **Provisional Application ID:** `app.rhyvia.android` *(verify Google Play Console ownership before registering)*.
-- **SDK Targets:** `minSdk = 26` (Android 8.0) · `compileSdk = 36` · `targetSdk = 36` (Android 16).
+- **SDK Targets:** `minSdk = 26` (Android 8.0) � `compileSdk = 36` � `targetSdk = 36` (Android 16).
 - **Target ABIs:** `armeabi-v7a`, `arm64-v8a` (release AAB + split APKs), plus `x86_64` / `x86` for debug/emulator verification.
 
 ## Milestone M1 Scope
@@ -17,7 +17,7 @@ Native Kotlin + Jetpack Compose Android application for RHYVIA (phones & tablets
 - Room offline cache foundation (OS SQLite, zero bundled native `.so`).
 - MapLibre OpenGL (`org.maplibre.gl:android-sdk-opengl:13.7.1`) declared for real ABI & 16 KB ELF alignment verification in CI.
 
-> **Milestone M2 Implemented:** Games Directory, Song & Chart DB (`GET /api/songs` search, facets, sorting, pagination, chart details), YouTube gameplay query parity (`YoutubeQueryBuilder`), and Room v2 bounded offline cache (500-song deterministic LRU + cascade chart cleanup + 24h games TTL). See [docs/M2_CATALOG_AND_CACHE.md](./docs/M2_CATALOG_AND_CACHE.md). Full Maps, Venues, Forum, Moderation, and Push features belong to Milestones M3–M6.
+> **Milestone M2 Implemented:** Games Directory, Song & Chart DB (`GET /api/songs` search, facets, sorting, pagination, chart details), YouTube gameplay query parity (`YoutubeQueryBuilder`), and Room v2 bounded offline cache (500-song deterministic LRU + cascade chart cleanup + 24h games TTL). See [docs/M2_CATALOG_AND_CACHE.md](./docs/M2_CATALOG_AND_CACHE.md). Full Maps, Venues, Forum, Moderation, and Push features belong to Milestones M3-M6.
 
 ## Local & CI Commands
 

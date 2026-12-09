@@ -20,7 +20,7 @@ class CatalogApiClientTest {
     private val env =
         RhyviaEnvironment(
             name = "staging",
-            webOrigin = "https://staging.rhyvia.app",
+            webOrigin = "https://rhyvia-staging.vercel.app",
             supabaseUrl = "https://example.supabase.co",
             supabaseAnonKey = "public-anon-test-key",
             oauthCallbackScheme = "rhyvia-staging",

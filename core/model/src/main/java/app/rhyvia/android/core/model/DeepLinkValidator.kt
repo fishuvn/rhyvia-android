@@ -34,7 +34,7 @@ object DeepLinkValidator {
     private val UNSAFE_ENCODED_TOKENS = listOf("..", "//", "\\", "%2e", "%2f", "%5c")
 
     val DEFAULT_ALLOWED_APP_LINK_HOSTS: Set<String> =
-        setOf("rhyvia.app", "staging.rhyvia.app", "rhyvia-staging.vercel.app")
+        setOf("rhyvia.fishu.io.vn", "rhyvia-staging.vercel.app")
 
     fun parse(rawPath: String?): RhyviaDeepLink? {
         val clean = rawPath?.trim().orEmpty()

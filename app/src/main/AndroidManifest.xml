@@ -29,7 +29,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Verified App Links on https://rhyvia.app (or staging.rhyvia.app) -->
+            <!-- Flavor-specific HTTPS App Links. Domain verification requires the signing association. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
