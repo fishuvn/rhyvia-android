@@ -51,6 +51,10 @@ class LaunchGateController(
     }
 
     private fun applyMetaSuccess(meta: MobileMetaResponse) {
+        if (!meta.isAuthoritative) {
+            applyMetaFailure("Version check unavailable.")
+            return
+        }
         val evaluated = VersionGateEvaluator.evaluate(currentVersionCode, meta)
         _state.update { prev ->
             prev.copy(

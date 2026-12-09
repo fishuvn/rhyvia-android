@@ -13,7 +13,15 @@ data class MobileMetaResponse(
     val mapStyles: MapStylesConfig,
     val featureFlags: FeatureFlags,
     val updatedAt: String? = null,
-)
+) {
+    /**
+     * Web `/api/v1/meta` returns HTTP 200 with default values and `updatedAt = null` when its
+     * configuration lookup fails, even when `configured` is `true`. Only responses backed by a
+     * persisted configuration timestamp are authoritative for clearing or relaxing launch gates.
+     */
+    val isAuthoritative: Boolean
+        get() = configured && !updatedAt.isNullOrBlank()
+}
 
 @Serializable
 data class VersionThreshold(
