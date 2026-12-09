@@ -5,6 +5,7 @@ import app.rhyvia.android.core.model.AccountDeletionResult
 import app.rhyvia.android.core.model.AppError
 import app.rhyvia.android.core.model.CanonicalErrorCode
 import app.rhyvia.android.core.model.ProfileEditDraft
+import app.rhyvia.android.core.model.StorageCleanupCounts
 import app.rhyvia.android.core.model.UserProfile
 import app.rhyvia.android.core.model.UuidValidator
 import io.ktor.client.HttpClient
@@ -157,10 +158,31 @@ class ProfileAndAccountApiClient(
                 }
             val text = response.bodyAsText()
             if (response.status.value in 200..299) {
-                ApiOutcome.Success(json.decodeFromString<AccountDeletionResult>(text))
+                parseAccountDeleteSuccess(text)
             } else {
                 ApiOutcome.Failure(mapAccountDeleteError(response.status.value, text))
             }
+        }
+    }
+
+    private fun parseAccountDeleteSuccess(rawBody: String): ApiOutcome<AccountDeletionResult> {
+        val parsed = runCatching { json.decodeFromString<AccountDeletionResponseDto>(rawBody) }.getOrNull()
+        return if (parsed?.deleted == true) {
+            ApiOutcome.Success(
+                AccountDeletionResult(
+                    deleted = true,
+                    idempotent = parsed.idempotent,
+                    storageRemoved = parsed.storageRemoved,
+                ),
+            )
+        } else {
+            ApiOutcome.Failure(
+                AppError(
+                    code = CanonicalErrorCode.UNAVAILABLE,
+                    message = "Account deletion could not be verified. Please retry.",
+                    retryable = true,
+                ),
+            )
         }
     }
 
@@ -169,42 +191,92 @@ class ProfileAndAccountApiClient(
         rawBody: String,
     ): AppError {
         val parsed = runCatching { json.decodeFromString<EdgeFunctionErrorDto>(rawBody) }.getOrNull()
-        val code = parsed?.error?.uppercase().orEmpty()
-        val message = parsed?.message
-        return when {
-            code == "SOLE_ADMIN_BLOCKED" ->
+        val code = (parsed?.error ?: parsed?.code).orEmpty().trim().uppercase()
+        val message = parsed?.message?.trim()?.takeIf { it.isNotEmpty() }
+        val serverRetryable = parsed?.retryable
+        return mapKnownAccountDeleteCode(code, message, serverRetryable)
+            ?: mapAccountDeleteHttpFallback(httpStatus, code, message, serverRetryable, rawBody)
+    }
+
+    private fun mapKnownAccountDeleteCode(
+        code: String,
+        message: String?,
+        serverRetryable: Boolean?,
+    ): AppError? =
+        when (code) {
+            "SOLE_ADMIN_BLOCKED" ->
                 AppError(
                     code = CanonicalErrorCode.CONFLICT,
                     message = message ?: "Assign another active admin before deleting this admin account.",
-                    retryable = false,
+                    retryable = serverRetryable ?: false,
                 )
-            code == "PARTIAL_STORAGE_CLEANUP" ->
+            "ACCOUNT_DELETION_IN_PROGRESS" ->
+                AppError(
+                    code = CanonicalErrorCode.CONFLICT,
+                    message = message ?: "Account deletion is already in progress. Please wait and try again.",
+                    retryable = serverRetryable ?: true,
+                )
+            "ACCOUNT_DELETION_CONFLICT" ->
+                AppError(
+                    code = CanonicalErrorCode.CONFLICT,
+                    message = message ?: "Account deletion could not be finalized. Please retry.",
+                    retryable = serverRetryable ?: true,
+                )
+            "STAGING_ACCOUNT_ACTION_BLOCKED" ->
+                AppError(
+                    code = CanonicalErrorCode.FORBIDDEN,
+                    message = message ?: "Account deletion is blocked on this staging environment.",
+                    retryable = serverRetryable ?: false,
+                )
+            "PARTIAL_STORAGE_CLEANUP" ->
                 AppError(
                     code = CanonicalErrorCode.UNAVAILABLE,
                     message = message ?: "Uploaded media cleanup did not finish. Please retry deletion.",
-                    retryable = true,
+                    retryable = serverRetryable ?: true,
                 )
+            "UNCONFIGURED" ->
+                AppError(
+                    code = CanonicalErrorCode.UNAVAILABLE,
+                    message = message ?: "Account deletion service is not configured on this server.",
+                    retryable = serverRetryable ?: false,
+                )
+            "INTERNAL_ERROR" ->
+                AppError(
+                    code = CanonicalErrorCode.UNAVAILABLE,
+                    message = message ?: "Account deletion failed temporarily. Please retry.",
+                    retryable = serverRetryable ?: true,
+                )
+            else -> null
+        }
+
+    private fun mapAccountDeleteHttpFallback(
+        httpStatus: Int,
+        code: String,
+        message: String?,
+        serverRetryable: Boolean?,
+        rawBody: String,
+    ): AppError =
+        when {
             httpStatus == 404 || code == "NOT_FOUND" ->
                 AppError(
                     code = CanonicalErrorCode.UNAVAILABLE,
                     message = "Account deletion service is not yet enabled on this server.",
-                    retryable = true,
+                    retryable = serverRetryable ?: true,
                 )
             httpStatus == 401 || code == "UNAUTHENTICATED" ->
                 AppError(
                     code = CanonicalErrorCode.UNAUTHENTICATED,
                     message = message ?: "Sign in again before deleting your account.",
-                    retryable = false,
+                    retryable = serverRetryable ?: false,
                 )
             httpStatus == 400 || code == "VALIDATION_ERROR" ->
                 AppError(
                     code = CanonicalErrorCode.VALIDATION_ERROR,
                     message = message ?: "Explicit DELETE confirmation is required.",
-                    retryable = false,
+                    retryable = serverRetryable ?: false,
                 )
             else -> SupabaseErrorMapper.mapError(httpStatus, rawBody, "account deletion")
         }
-    }
 
     private fun io.ktor.client.request.HttpRequestBuilder.applyAuthHeaders(accessToken: String) {
         header("apikey", environment.supabaseAnonKey)
@@ -240,9 +312,9 @@ class ProfileAndAccountApiClient(
 @Serializable
 private data class ProfileUpdatePayload(
     val username: String,
-    @SerialName("display_name") val displayName: String? = null,
-    val bio: String? = null,
-    @SerialName("home_country") val homeCountry: String? = null,
+    @SerialName("display_name") val displayName: String?,
+    val bio: String?,
+    @SerialName("home_country") val homeCountry: String?,
 )
 
 @Serializable
@@ -251,7 +323,15 @@ private data class AccountDeleteRequestPayload(
 )
 
 @Serializable
+private data class AccountDeletionResponseDto(
+    val deleted: Boolean? = null,
+    val idempotent: Boolean = false,
+    val storageRemoved: StorageCleanupCounts = StorageCleanupCounts(),
+)
+
+@Serializable
 private data class EdgeFunctionErrorDto(
+    val code: String? = null,
     val error: String? = null,
     val message: String? = null,
     val retryable: Boolean? = null,

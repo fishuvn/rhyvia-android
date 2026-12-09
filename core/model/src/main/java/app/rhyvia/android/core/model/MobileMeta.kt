@@ -37,7 +37,7 @@ data class MapStylesConfig(
 data class FeatureFlags(
     val notificationsEnabled: Boolean = true,
     val mobileModerationEnabled: Boolean = true,
-    val videoReportsEnabled: Boolean = true,
+    val videoReportsEnabled: Boolean = false,
 )
 
 sealed interface VersionGateDecision {

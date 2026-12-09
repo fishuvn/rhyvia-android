@@ -231,4 +231,28 @@ class CatalogApiClientTest {
             }
             assertThat(cancelled).isTrue()
         }
+
+    @Test
+    fun `parses nested Nextjs maintenance 503 error envelope cleanly`() =
+        runTest {
+            val maintenanceBody =
+                """{"error":{"code":"MAINTENANCE_MODE","message":"Catalog maintenance.",""" +
+                    """"retryable":true},"maintenance":{"active":true,"message":"Catalog maintenance."}}"""
+            val client =
+                HttpClient(
+                    MockEngine {
+                        respond(
+                            content = maintenanceBody,
+                            status = HttpStatusCode.ServiceUnavailable,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                        )
+                    },
+                )
+            val outcome =
+                CatalogApiClient(client, env, "0.2.0", maxReadRetries = 0, retryDelayMs = 0L)
+                    .searchSongs(SongSearchQuery()) as ApiOutcome.Failure
+            assertThat(outcome.error.code).isEqualTo(CanonicalErrorCode.UNAVAILABLE)
+            assertThat(outcome.error.retryable).isTrue()
+            assertThat(outcome.error.message).isEqualTo("Catalog maintenance.")
+        }
 }

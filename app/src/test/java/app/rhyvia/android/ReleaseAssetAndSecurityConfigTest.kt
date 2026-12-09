@@ -33,6 +33,7 @@ class ReleaseAssetAndSecurityConfigTest {
         assertThat(manifest).contains("android:icon=\"@mipmap/ic_launcher\"")
         assertThat(manifest).contains("android:roundIcon=\"@mipmap/ic_launcher_round\"")
         assertThat(manifest).contains("android:pathPrefix=\"/profile\"")
+        assertThat(manifest).contains("android:pathPrefix=\"/map\"")
         assertThat(manifest).contains("android:pathPrefix=\"/venues/\"")
         assertThat(manifest).contains("android:pathPrefix=\"/songs\"")
         assertThat(manifest).contains("android:pathPrefix=\"/forum/\"")

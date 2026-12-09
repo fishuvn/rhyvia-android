@@ -36,6 +36,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/auth/callback" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/auth/reset-password" />
+                <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/map" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/venues/" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/songs" />
                 <data android:scheme="https" android:host="${appLinksHost}" android:pathPrefix="/forum/" />
