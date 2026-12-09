@@ -12,6 +12,7 @@ import app.rhyvia.android.core.network.ProfileRemoteDataSource
 import app.rhyvia.android.media.MediaImageCache
 import app.rhyvia.android.notifications.PushTokenLifecycleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -41,17 +42,20 @@ class ProfileAndAccountViewModel
             )
 
         val uiState: StateFlow<ProfileAndAccountUiState> = controller.state
+        private var activeLoadJob: Job? = null
 
         init {
             viewModelScope.launch {
                 authCoordinator.state.collect { authState ->
+                    activeLoadJob?.cancel()
                     val session = (authState as? AuthState.Authenticated)?.session
                     controller.syncSession(session)
                     if (session != null) {
-                        val valid = authCoordinator.ensureValidSession()
-                        if (valid != null) {
-                            controller.loadProfile(valid)
-                        }
+                        activeLoadJob =
+                            viewModelScope.launch {
+                                val valid = authCoordinator.ensureValidSession() ?: return@launch
+                                controller.loadProfile(valid)
+                            }
                     }
                 }
             }

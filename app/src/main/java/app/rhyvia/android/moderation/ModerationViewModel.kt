@@ -13,6 +13,7 @@ import app.rhyvia.android.core.network.ModerationRemoteDataSource
 import app.rhyvia.android.core.network.ProblemReportModerationUpdate
 import app.rhyvia.android.core.network.ProfileRemoteDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -32,16 +33,20 @@ class ModerationViewModel
             )
 
         val uiState: StateFlow<ModerationUiState> = controller.state
+        private var activeAuthorityJob: Job? = null
 
         init {
             viewModelScope.launch {
                 authCoordinator.state.collect { authState ->
+                    activeAuthorityJob?.cancel()
                     val session = (authState as? AuthState.Authenticated)?.session
                     controller.syncSession(session)
                     if (session != null) {
-                        controller.refreshAuthority(authCoordinator.ensureValidSession())
-                    } else {
-                        controller.refreshAuthority(null)
+                        activeAuthorityJob =
+                            viewModelScope.launch {
+                                val valid = authCoordinator.ensureValidSession()
+                                controller.refreshAuthority(valid)
+                            }
                     }
                 }
             }
