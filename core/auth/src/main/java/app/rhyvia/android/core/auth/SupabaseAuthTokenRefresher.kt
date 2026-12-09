@@ -31,8 +31,8 @@ class SupabaseAuthTokenRefresher(
     private val httpClient: HttpClient,
     private val environment: RhyviaEnvironment,
     private val json: Json = MetaApiClient.DefaultJson,
-    private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
     private val logoutTimeoutMs: Long = DEFAULT_LOGOUT_TIMEOUT_MS,
+    private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
 ) : AuthTokenRefresher,
     AuthCodeExchanger,
     AuthSessionRevoker {
