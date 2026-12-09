@@ -1,12 +1,12 @@
 package app.rhyvia.android.core.testing
 
+import app.rhyvia.android.core.auth.PendingPkceAttempt
 import app.rhyvia.android.core.auth.SessionStorage
 import app.rhyvia.android.core.auth.StoredAuthSession
 
 class InMemorySessionStorage : SessionStorage {
     private var session: StoredAuthSession? = null
-    private var pendingState: String? = null
-    private var pendingVerifier: String? = null
+    private var pendingAttempt: PendingPkceAttempt? = null
     var clearCount: Int = 0
         private set
 
@@ -20,22 +20,42 @@ class InMemorySessionStorage : SessionStorage {
         state: String,
         codeVerifier: String,
     ) {
-        pendingState = state
-        pendingVerifier = codeVerifier
+        pendingAttempt =
+            PendingPkceAttempt(
+                state = state,
+                codeVerifier = codeVerifier,
+                expiresAtEpochSec = Long.MAX_VALUE,
+            )
     }
 
-    override suspend fun consumePendingPkceVerifier(state: String): String? {
-        val currentState = pendingState
-        val currentVerifier = pendingVerifier
-        pendingState = null
-        pendingVerifier = null
-        return if (currentState == state) currentVerifier else null
+    override suspend fun savePendingPkceAttempt(attempt: PendingPkceAttempt) {
+        pendingAttempt = attempt
+    }
+
+    override suspend fun consumePendingPkceVerifier(state: String): String? =
+        consumePendingPkceAttempt(expectedState = state, nowEpochSec = 0L)
+
+    override suspend fun consumePendingPkceAttempt(
+        expectedState: String?,
+        nowEpochSec: Long,
+    ): String? {
+        val current = pendingAttempt ?: return null
+        return when {
+            current.isExpired(nowEpochSec) -> {
+                pendingAttempt = null
+                null
+            }
+            expectedState != null && (expectedState.isBlank() || current.state != expectedState) -> null
+            else -> {
+                pendingAttempt = null
+                current.codeVerifier
+            }
+        }
     }
 
     override suspend fun clearAll() {
         session = null
-        pendingState = null
-        pendingVerifier = null
+        pendingAttempt = null
         clearCount += 1
     }
 }

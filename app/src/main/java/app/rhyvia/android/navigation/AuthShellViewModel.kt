@@ -8,6 +8,8 @@ import app.rhyvia.android.core.auth.AuthCallbackResult
 import app.rhyvia.android.core.auth.AuthSessionCoordinator
 import app.rhyvia.android.core.auth.AuthState
 import app.rhyvia.android.core.network.MetaApiClient
+import app.rhyvia.android.core.network.OAuthProvider
+import app.rhyvia.android.core.network.RhyviaEnvironment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -23,6 +25,7 @@ class AuthShellViewModel
     @Inject
     constructor(
         private val authCoordinator: AuthSessionCoordinator,
+        private val environment: RhyviaEnvironment,
         metaApiClient: MetaApiClient,
     ) : ViewModel() {
         private val launchGateController =
@@ -31,6 +34,7 @@ class AuthShellViewModel
                 fetchMeta = metaApiClient::fetchMeta,
             )
 
+        val isAuthConfigured: Boolean = environment.isSupabaseConfigured
         val authState: StateFlow<AuthState> = authCoordinator.state
         val callbackOutcome: StateFlow<AuthCallbackOutcome> = authCoordinator.callbackOutcome
         val launchGateState: StateFlow<LaunchGateUiState> = launchGateController.state
@@ -54,10 +58,23 @@ class AuthShellViewModel
             launchGateController.dismissSoftUpdate()
         }
 
-        fun handleAuthCallback(result: AuthCallbackResult) {
+        fun launchOAuthSignIn(
+            provider: OAuthProvider,
+            onAuthorizeUrlReady: (String) -> Unit,
+        ) {
+            viewModelScope.launch {
+                val authorizeUrl = authCoordinator.beginOAuthSignIn(provider) ?: return@launch
+                onAuthorizeUrlReady(authorizeUrl)
+            }
+        }
+
+        fun handleAuthCallback(
+            result: AuthCallbackResult,
+            rawCallbackUri: String? = null,
+        ) {
             if (result == AuthCallbackResult.Ignored) return
             viewModelScope.launch {
-                authCoordinator.handleAuthCallback(result)
+                authCoordinator.handleAuthCallback(result = result, rawCallbackUri = rawCallbackUri)
             }
         }
 

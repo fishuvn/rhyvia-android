@@ -1,5 +1,8 @@
 package app.rhyvia.android.navigation
 
+import android.content.Context
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rhyvia.android.BuildConfig
@@ -34,6 +38,7 @@ import app.rhyvia.android.core.model.MediaPurpose
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.model.VenueChangeRequestType
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.core.network.RhyviaEnvironment
 import app.rhyvia.android.forum.ForumCallbacks
 import app.rhyvia.android.forum.ForumScreen
@@ -92,6 +97,7 @@ private data class ShellRoutingState(
     val pendingVenueSlug: String?,
     val pendingProfileTab: ProfileHubTab?,
     val authCallbackOutcome: AuthCallbackOutcome,
+    val isAuthConfigured: Boolean = false,
     val mapStyles: MapStylesConfig? = null,
 )
 
@@ -101,6 +107,7 @@ private data class ShellRoutingCallbacks(
     val onVenueSlugConsumed: () -> Unit,
     val onProfileTabConsumed: () -> Unit,
     val onDismissAuthCallbackOutcome: () -> Unit,
+    val onStartOAuthSignIn: (OAuthProvider) -> Unit = {},
 )
 
 /**
@@ -117,6 +124,7 @@ fun RhyviaAdaptiveShell(
     webOrigin: String,
     lastAuthCallback: AuthCallbackResult,
     modifier: Modifier = Modifier,
+    lastAuthCallbackUri: String? = null,
     onAuthCallbackConsumed: () -> Unit = {},
     incomingDeepLink: RhyviaDeepLink? = null,
     onDeepLinkConsumed: () -> Unit = {},
@@ -124,6 +132,7 @@ fun RhyviaAdaptiveShell(
     forumViewModel: ForumViewModel = hiltViewModel(),
     authShellViewModel: AuthShellViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     var selected by rememberSaveable { mutableStateOf(TopLevelDestination.MAP) }
     var pendingVenueSlug by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingProfileTab by rememberSaveable { mutableStateOf<ProfileHubTab?>(null) }
@@ -145,9 +154,9 @@ fun RhyviaAdaptiveShell(
         }
     }
 
-    LaunchedEffect(lastAuthCallback) {
+    LaunchedEffect(lastAuthCallback, lastAuthCallbackUri) {
         if (lastAuthCallback != AuthCallbackResult.Ignored) {
-            authShellViewModel.handleAuthCallback(lastAuthCallback)
+            authShellViewModel.handleAuthCallback(lastAuthCallback, lastAuthCallbackUri)
             selected = TopLevelDestination.PROFILE
             pendingProfileTab = ProfileHubTab.ACCOUNT
             onAuthCallbackConsumed()
@@ -162,6 +171,7 @@ fun RhyviaAdaptiveShell(
             pendingVenueSlug = pendingVenueSlug,
             pendingProfileTab = pendingProfileTab,
             authCallbackOutcome = authCallbackOutcome,
+            isAuthConfigured = authShellViewModel.isAuthConfigured,
             mapStyles = launchGateState.mapStyles,
         )
     val routingCallbacks =
@@ -171,6 +181,11 @@ fun RhyviaAdaptiveShell(
             onVenueSlugConsumed = { pendingVenueSlug = null },
             onProfileTabConsumed = { pendingProfileTab = null },
             onDismissAuthCallbackOutcome = authShellViewModel::dismissCallbackOutcome,
+            onStartOAuthSignIn = { provider ->
+                authShellViewModel.launchOAuthSignIn(provider) { url ->
+                    launchOAuthCustomTab(context, url)
+                }
+            },
         )
 
     if (launchGateState.isBlocking) {
@@ -388,6 +403,7 @@ private fun ProfileHubRoute(
                 about = buildAboutAppMetadata(routing.environmentName, routing.webOrigin),
                 avatarUploadState = avatarUploadState,
                 authCallbackOutcome = routing.authCallbackOutcome,
+                isAuthConfigured = routing.isAuthConfigured,
             ),
         callbacks =
             ProfileHubCallbacks(
@@ -425,11 +441,21 @@ private fun ProfileHubRoute(
                         onDismissStatus = mediaUploadViewModel::dismissUploadStatus,
                     ),
                 onDismissAuthCallbackOutcome = callbacks.onDismissAuthCallbackOutcome,
+                onStartOAuthSignIn = callbacks.onStartOAuthSignIn,
             ),
         requestedTab = routing.pendingProfileTab,
         onRequestedTabConsumed = callbacks.onProfileTabConsumed,
         modifier = modifier,
     )
+}
+
+private fun launchOAuthCustomTab(
+    context: Context,
+    authorizeUrl: String,
+) {
+    runCatching {
+        CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(authorizeUrl))
+    }
 }
 
 private fun buildAboutAppMetadata(

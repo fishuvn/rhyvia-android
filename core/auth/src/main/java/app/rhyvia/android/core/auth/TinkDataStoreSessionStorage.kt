@@ -93,29 +93,73 @@ class TinkDataStoreSessionStorage(
         state: String,
         codeVerifier: String,
     ) {
-        val payload = "$state:$codeVerifier".encodeToByteArray()
+        savePendingPkceAttempt(
+            PendingPkceAttempt(
+                state = state,
+                codeVerifier = codeVerifier,
+                expiresAtEpochSec = Long.MAX_VALUE,
+            ),
+        )
+    }
+
+    override suspend fun savePendingPkceAttempt(attempt: PendingPkceAttempt) {
+        val payload = json.encodeToString(PendingPkceAttempt.serializer(), attempt).encodeToByteArray()
         val encoded = Base64.encodeToString(aead.encrypt(payload, PKCE_AAD), Base64.NO_WRAP)
         context.authDataStore.edit { prefs ->
             prefs[KEY_PKCE_PENDING] = encoded
         }
     }
 
-    override suspend fun consumePendingPkceVerifier(state: String): String? {
+    override suspend fun consumePendingPkceVerifier(state: String): String? =
+        consumePendingPkceAttempt(expectedState = state, nowEpochSec = 0L)
+
+    override suspend fun consumePendingPkceAttempt(
+        expectedState: String?,
+        nowEpochSec: Long,
+    ): String? {
+        if (expectedState != null && expectedState.isBlank()) return null
         val encoded = context.authDataStore.data.first()[KEY_PKCE_PENDING] ?: return null
-        context.authDataStore.edit { prefs ->
-            prefs.remove(KEY_PKCE_PENDING)
+        val attempt = decryptPendingPkceAttempt(encoded)
+        return when {
+            attempt == null || attempt.isExpired(nowEpochSec) -> {
+                clearPendingPkceKey()
+                null
+            }
+            expectedState != null && attempt.state != expectedState -> null
+            else -> {
+                clearPendingPkceKey()
+                attempt.codeVerifier
+            }
         }
-        return try {
+    }
+
+    private fun decryptPendingPkceAttempt(encoded: String): PendingPkceAttempt? =
+        try {
             val plain = aead.decrypt(Base64.decode(encoded, Base64.NO_WRAP), PKCE_AAD).decodeToString()
-            val idx = plain.indexOf(':')
-            if (idx <= 0) return null
-            val storedState = plain.substring(0, idx)
-            if (storedState != state) return null
-            plain.substring(idx + 1)
+            runCatching { json.decodeFromString(PendingPkceAttempt.serializer(), plain) }.getOrNull()
+                ?: parseLegacyPendingPkce(plain)
         } catch (_: GeneralSecurityException) {
             null
         } catch (_: IllegalArgumentException) {
             null
+        }
+
+    private fun parseLegacyPendingPkce(plain: String): PendingPkceAttempt? {
+        val idx = plain.indexOf(':')
+        return if (idx > 0) {
+            PendingPkceAttempt(
+                state = plain.substring(0, idx),
+                codeVerifier = plain.substring(idx + 1),
+                expiresAtEpochSec = Long.MAX_VALUE,
+            )
+        } else {
+            null
+        }
+    }
+
+    private suspend fun clearPendingPkceKey() {
+        context.authDataStore.edit { prefs ->
+            prefs.remove(KEY_PKCE_PENDING)
         }
     }
 

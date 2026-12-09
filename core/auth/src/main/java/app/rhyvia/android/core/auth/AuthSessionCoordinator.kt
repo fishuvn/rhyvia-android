@@ -1,9 +1,16 @@
 package app.rhyvia.android.core.auth
 
+import app.rhyvia.android.core.network.OAuthProvider
+import app.rhyvia.android.core.network.RhyviaEnvironment
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 sealed interface AuthState {
     data object Loading : AuthState
@@ -59,7 +66,12 @@ class AuthSessionCoordinator(
     private val cacheWiper: LocalCacheWiper,
     private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
     private val codeExchanger: AuthCodeExchanger? = null,
+    private val environment: RhyviaEnvironment? = null,
 ) {
+    private val pkceMutex = Mutex()
+    private val inFlightCodeExchanges = mutableMapOf<String, CompletableDeferred<AuthCallbackOutcome>>()
+    private val completedCodeOutcomes = LinkedHashMap<String, AuthCallbackOutcome>()
+
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state: StateFlow<AuthState> = _state.asStateFlow()
 
@@ -96,15 +108,35 @@ class AuthSessionCoordinator(
 
     suspend fun beginPkceFlow(): PkcePair {
         val pair = PkceHelper.generate()
-        storage.savePendingPkceVerifier(pair.state, pair.codeVerifier)
+        storage.savePendingPkceAttempt(
+            PendingPkceAttempt(
+                state = pair.state,
+                codeVerifier = pair.codeVerifier,
+                expiresAtEpochSec = clockEpochSec() + PKCE_TTL_SECONDS,
+            ),
+        )
         return pair
+    }
+
+    /**
+     * Generates and persists a fresh PKCE attempt and builds the Supabase Auth OAuth authorize
+     * URL for [provider]. Returns `null` when Supabase auth is not configured in this build.
+     */
+    suspend fun beginOAuthSignIn(provider: OAuthProvider): String? {
+        val env = environment ?: return null
+        if (!env.isSupabaseConfigured || env.oauthCallbackScheme.isBlank()) return null
+        val pair = beginPkceFlow()
+        return env.supabaseOAuthAuthorizeUrl(provider = provider, codeChallenge = pair.codeChallenge)
     }
 
     /**
      * Handles validated OAuth PKCE authorization callbacks, password recovery links, and
      * provider errors without clearing any existing valid session on callback failure.
      */
-    suspend fun handleAuthCallback(result: AuthCallbackResult): AuthCallbackOutcome {
+    suspend fun handleAuthCallback(
+        result: AuthCallbackResult,
+        rawCallbackUri: String? = null,
+    ): AuthCallbackOutcome {
         val outcome =
             when (result) {
                 AuthCallbackResult.Ignored -> _callbackOutcome.value
@@ -118,7 +150,11 @@ class AuthSessionCoordinator(
                 is AuthCallbackResult.PasswordRecovery ->
                     AuthCallbackOutcome.PasswordRecoveryReady(code = result.code)
                 is AuthCallbackResult.AuthorizationCode ->
-                    exchangePkceAuthorizationCode(code = result.code, state = result.state)
+                    exchangePkceAuthorizationCode(
+                        code = result.code,
+                        state = result.state,
+                        rawCallbackUri = rawCallbackUri,
+                    )
             }
         _callbackOutcome.value = outcome
         return outcome
@@ -147,37 +183,133 @@ class AuthSessionCoordinator(
     private suspend fun exchangePkceAuthorizationCode(
         code: String,
         state: String?,
-    ): AuthCallbackOutcome {
-        val cleanState = state?.trim().orEmpty()
-        val verifier =
-            if (cleanState.isNotEmpty()) {
-                storage.consumePendingPkceVerifier(cleanState)
-            } else {
-                null
-            }
-        if (verifier.isNullOrBlank()) {
-            return AuthCallbackOutcome.Failed(
-                errorCode = "invalid_state",
-                message = "Sign-in state expired or did not match. Please start sign-in again.",
-            )
+        rawCallbackUri: String?,
+    ): AuthCallbackOutcome =
+        when (val plan = preparePkceExchange(code = code, state = state, rawCallbackUri = rawCallbackUri)) {
+            is PkceExchangePlan.AlreadyCompleted -> plan.outcome
+            is PkceExchangePlan.JoinInFlight -> plan.deferred.await()
+            is PkceExchangePlan.Rejected -> plan.outcome
+            is PkceExchangePlan.Execute -> runPkceExchange(code, plan.codeVerifier, plan.deferred)
         }
+
+    private suspend fun preparePkceExchange(
+        code: String,
+        state: String?,
+        rawCallbackUri: String?,
+    ): PkceExchangePlan =
+        pkceMutex.withLock {
+            completedCodeOutcomes[code]?.let { return@withLock PkceExchangePlan.AlreadyCompleted(it) }
+            inFlightCodeExchanges[code]?.let { return@withLock PkceExchangePlan.JoinInFlight(it) }
+
+            val rejection = validateCallbackEnvelope(state = state, rawCallbackUri = rawCallbackUri)
+            if (rejection != null) {
+                return@withLock PkceExchangePlan.Rejected(rejection)
+            }
+
+            val verifier =
+                storage.consumePendingPkceAttempt(
+                    expectedState = state?.trim(),
+                    nowEpochSec = clockEpochSec(),
+                )
+            if (verifier.isNullOrBlank()) {
+                PkceExchangePlan.Rejected(invalidStateOutcome())
+            } else {
+                val deferred = CompletableDeferred<AuthCallbackOutcome>()
+                inFlightCodeExchanges[code] = deferred
+                PkceExchangePlan.Execute(codeVerifier = verifier, deferred = deferred)
+            }
+        }
+
+    private fun validateCallbackEnvelope(
+        state: String?,
+        rawCallbackUri: String?,
+    ): AuthCallbackOutcome.Failed? {
+        val env = environment
+        val matchesEnv =
+            env != null &&
+                rawCallbackUri != null &&
+                AuthCallbackParser.isExactCallbackForEnvironment(rawCallbackUri, env)
+        return when {
+            state != null && state.isBlank() -> invalidStateOutcome()
+            state == null && !matchesEnv -> invalidCallbackOutcome()
+            state != null && env != null && rawCallbackUri != null && !matchesEnv -> invalidCallbackOutcome()
+            else -> null
+        }
+    }
+
+    private suspend fun runPkceExchange(
+        code: String,
+        codeVerifier: String,
+        deferred: CompletableDeferred<AuthCallbackOutcome>,
+    ): AuthCallbackOutcome {
         _callbackOutcome.value = AuthCallbackOutcome.Exchanging
         val exchanged =
             try {
-                codeExchanger?.exchangeAuthorizationCode(code = code, codeVerifier = verifier)
+                codeExchanger?.exchangeAuthorizationCode(code = code, codeVerifier = codeVerifier)
             } catch (ce: CancellationException) {
+                withContext(NonCancellable) {
+                    pkceMutex.withLock { inFlightCodeExchanges.remove(code) }
+                }
+                deferred.cancel(ce)
                 throw ce
             } catch (_: Exception) {
                 null
             }
-        return if (exchanged != null) {
-            onSessionEstablished(exchanged)
-            AuthCallbackOutcome.SignedIn(userId = exchanged.userId)
-        } else {
-            AuthCallbackOutcome.Failed(
-                errorCode = "exchange_failed",
-                message = "Could not complete sign-in. Please try again.",
-            )
+        val outcome =
+            if (exchanged != null) {
+                onSessionEstablished(exchanged)
+                AuthCallbackOutcome.SignedIn(userId = exchanged.userId)
+            } else {
+                AuthCallbackOutcome.Failed(
+                    errorCode = "exchange_failed",
+                    message = "Could not complete sign-in. Please try again.",
+                )
+            }
+        pkceMutex.withLock {
+            inFlightCodeExchanges.remove(code)
+            completedCodeOutcomes[code] = outcome
+            while (completedCodeOutcomes.size > MAX_RECORDED_AUTH_CODES) {
+                val oldestKey = completedCodeOutcomes.keys.firstOrNull() ?: break
+                completedCodeOutcomes.remove(oldestKey)
+            }
         }
+        deferred.complete(outcome)
+        return outcome
+    }
+
+    private fun invalidStateOutcome(): AuthCallbackOutcome.Failed =
+        AuthCallbackOutcome.Failed(
+            errorCode = "invalid_state",
+            message = "Sign-in state expired or did not match. Please start sign-in again.",
+        )
+
+    private fun invalidCallbackOutcome(): AuthCallbackOutcome.Failed =
+        AuthCallbackOutcome.Failed(
+            errorCode = "invalid_callback",
+            message = "Sign-in callback did not match this build environment.",
+        )
+
+    private sealed interface PkceExchangePlan {
+        data class AlreadyCompleted(
+            val outcome: AuthCallbackOutcome,
+        ) : PkceExchangePlan
+
+        data class JoinInFlight(
+            val deferred: CompletableDeferred<AuthCallbackOutcome>,
+        ) : PkceExchangePlan
+
+        data class Rejected(
+            val outcome: AuthCallbackOutcome.Failed,
+        ) : PkceExchangePlan
+
+        data class Execute(
+            val codeVerifier: String,
+            val deferred: CompletableDeferred<AuthCallbackOutcome>,
+        ) : PkceExchangePlan
+    }
+
+    private companion object {
+        const val PKCE_TTL_SECONDS = 600L
+        const val MAX_RECORDED_AUTH_CODES = 64
     }
 }

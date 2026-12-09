@@ -7,6 +7,11 @@ import app.rhyvia.android.core.model.DeepLinkValidator
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.notifications.RhyviaFirebaseMessagingService
 
+data class IncomingAuthCallback(
+    val result: AuthCallbackResult,
+    val rawUri: String,
+)
+
 /**
  * Validates incoming launch and `onNewIntent` intents for both OAuth callbacks and deep links.
  * Every source is strictly checked by [AuthCallbackParser] or [DeepLinkValidator].
@@ -21,8 +26,11 @@ object IncomingIntentParser {
             ?: DeepLinkValidator.parseAppLinkUri(intent.data?.toString())
     }
 
-    fun extractAuthCallback(intent: Intent?): AuthCallbackResult? {
+    fun extractAuthCallback(intent: Intent?): AuthCallbackResult? = extractIncomingAuthCallback(intent)?.result
+
+    fun extractIncomingAuthCallback(intent: Intent?): IncomingAuthCallback? {
         val rawUri = intent?.dataString ?: return null
-        return AuthCallbackParser.parse(rawUri).takeIf { it != AuthCallbackResult.Ignored }
+        val parsed = AuthCallbackParser.parse(rawUri).takeIf { it != AuthCallbackResult.Ignored } ?: return null
+        return IncomingAuthCallback(result = parsed, rawUri = rawUri)
     }
 }

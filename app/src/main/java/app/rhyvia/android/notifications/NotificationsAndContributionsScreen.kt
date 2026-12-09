@@ -47,6 +47,7 @@ import app.rhyvia.android.core.model.ProblemReportRecord
 import app.rhyvia.android.core.model.PushPermissionStatus
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestRecord
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.legal.AboutAndLegalSection
 import app.rhyvia.android.legal.AboutAppMetadata
 import app.rhyvia.android.media.MediaUploadCallbacks
@@ -82,6 +83,7 @@ data class ProfileHubCallbacks(
     val moderationCallbacks: ModerationConsoleCallbacks? = null,
     val avatarUploadCallbacks: MediaUploadCallbacks? = null,
     val onDismissAuthCallbackOutcome: () -> Unit = {},
+    val onStartOAuthSignIn: (OAuthProvider) -> Unit = {},
 )
 
 data class ProfileHubState(
@@ -93,6 +95,7 @@ data class ProfileHubState(
     val about: AboutAppMetadata? = null,
     val avatarUploadState: MediaUploadUiState = MediaUploadUiState.Idle,
     val authCallbackOutcome: AuthCallbackOutcome = AuthCallbackOutcome.Idle,
+    val isAuthConfigured: Boolean = false,
 )
 
 @Suppress("LongParameterList")
@@ -179,6 +182,8 @@ private fun ProfileHubTabBody(
                     avatarUploadCallbacks = callbacks.avatarUploadCallbacks,
                     authCallbackOutcome = state.authCallbackOutcome,
                     onDismissAuthCallbackOutcome = callbacks.onDismissAuthCallbackOutcome,
+                    isAuthConfigured = state.isAuthConfigured,
+                    onStartOAuthSignIn = callbacks.onStartOAuthSignIn,
                 )
             }
         ProfileHubTab.PREFERENCES ->

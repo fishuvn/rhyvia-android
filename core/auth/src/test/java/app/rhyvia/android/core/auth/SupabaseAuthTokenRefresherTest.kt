@@ -1,5 +1,6 @@
 package app.rhyvia.android.core.auth
 
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.core.network.RhyviaEnvironment
 import com.google.common.truth.Truth.assertThat
 import io.ktor.client.HttpClient
@@ -12,6 +13,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -44,7 +47,7 @@ class SupabaseAuthTokenRefresherTest {
 
     private class InMemoryTestStorage : SessionStorage {
         var session: StoredAuthSession? = null
-        val pkceVerifiers = mutableMapOf<String, String>()
+        var pendingAttempt: PendingPkceAttempt? = null
         var cleared = false
 
         override suspend fun readSession(): StoredAuthSession? = session
@@ -57,14 +60,37 @@ class SupabaseAuthTokenRefresherTest {
             state: String,
             codeVerifier: String,
         ) {
-            pkceVerifiers[state] = codeVerifier
+            pendingAttempt = PendingPkceAttempt(state, codeVerifier, Long.MAX_VALUE)
         }
 
-        override suspend fun consumePendingPkceVerifier(state: String): String? = pkceVerifiers.remove(state)
+        override suspend fun savePendingPkceAttempt(attempt: PendingPkceAttempt) {
+            pendingAttempt = attempt
+        }
+
+        override suspend fun consumePendingPkceVerifier(state: String): String? =
+            consumePendingPkceAttempt(expectedState = state, nowEpochSec = 0L)
+
+        override suspend fun consumePendingPkceAttempt(
+            expectedState: String?,
+            nowEpochSec: Long,
+        ): String? {
+            val current = pendingAttempt ?: return null
+            return when {
+                current.isExpired(nowEpochSec) -> {
+                    pendingAttempt = null
+                    null
+                }
+                expectedState != null && (expectedState.isBlank() || current.state != expectedState) -> null
+                else -> {
+                    pendingAttempt = null
+                    current.codeVerifier
+                }
+            }
+        }
 
         override suspend fun clearAll() {
             session = null
-            pkceVerifiers.clear()
+            pendingAttempt = null
             cleared = true
         }
     }
@@ -72,6 +98,7 @@ class SupabaseAuthTokenRefresherTest {
     private fun buildCoordinator(
         storage: SessionStorage,
         refresher: SupabaseAuthTokenRefresher,
+        environment: RhyviaEnvironment? = configuredEnv,
         onWipe: () -> Unit = {},
         clockEpochSec: () -> Long = { 2_000L },
     ): AuthSessionCoordinator =
@@ -79,6 +106,7 @@ class SupabaseAuthTokenRefresherTest {
             storage = storage,
             refresher = refresher,
             codeExchanger = refresher,
+            environment = environment,
             cacheWiper =
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() = onWipe()
@@ -219,6 +247,96 @@ class SupabaseAuthTokenRefresherTest {
             assertThat(bodyJson["auth_code"]?.jsonPrimitive?.content).isEqualTo("auth-code-1")
             assertThat(bodyJson["code_verifier"]?.jsonPrimitive?.content).isEqualTo(pair.codeVerifier)
             assertThat((coordinator.state.value as AuthState.Authenticated).session.userId).isEqualTo("user-pkce")
+        }
+
+    @Test
+    fun `accepts code-only callback on exact env and rejects wrong-env or blank state without consuming PKCE`() =
+        runTest {
+            var exchangeCalls = 0
+            val engine =
+                MockEngine {
+                    exchangeCalls += 1
+                    respond(PKCE_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json)
+            val storage = InMemoryTestStorage()
+            val coordinator = buildCoordinator(storage = storage, refresher = refresher) { 1_000L }
+
+            val authorizeUrl = coordinator.beginOAuthSignIn(OAuthProvider.DISCORD)
+            assertThat(authorizeUrl).contains("provider=discord")
+            assertThat(storage.pendingAttempt).isNotNull()
+
+            val wrongEnvUri = "rhyvia://auth/callback?code=code-only-1"
+            val wrongEnvOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(wrongEnvUri),
+                    rawCallbackUri = wrongEnvUri,
+                )
+            assertThat((wrongEnvOutcome as AuthCallbackOutcome.Failed).errorCode).isEqualTo("invalid_callback")
+            assertThat(storage.pendingAttempt).isNotNull()
+
+            val blankStateUri = "rhyvia-staging://auth/callback?code=code-only-1&state="
+            val blankStateOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(blankStateUri),
+                    rawCallbackUri = blankStateUri,
+                )
+            assertThat((blankStateOutcome as AuthCallbackOutcome.Failed).errorCode).isEqualTo("invalid_state")
+            assertThat(storage.pendingAttempt).isNotNull()
+            assertThat(exchangeCalls).isEqualTo(0)
+
+            val exactEnvUri = "rhyvia-staging://auth/callback?code=code-only-1"
+            val okOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(exactEnvUri),
+                    rawCallbackUri = exactEnvUri,
+                )
+            assertThat(okOutcome).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+            assertThat(exchangeCalls).isEqualTo(1)
+            assertThat(storage.pendingAttempt).isNull()
+        }
+
+    @Test
+    fun `rejects expired PKCE attempt and deduplicates duplicate callback delivery to at most one exchange`() =
+        runTest {
+            var nowEpochSec = 1_000L
+            var exchangeCalls = 0
+            val releaseExchange = CompletableDeferred<Unit>()
+            val engine =
+                MockEngine {
+                    exchangeCalls += 1
+                    releaseExchange.await()
+                    respond(PKCE_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json)
+            val storage = InMemoryTestStorage()
+            val coordinator = buildCoordinator(storage = storage, refresher = refresher) { nowEpochSec }
+
+            coordinator.beginOAuthSignIn(OAuthProvider.GOOGLE)
+            nowEpochSec = 1_601L
+            val expiredUri = "rhyvia-staging://auth/callback?code=expired-code"
+            val expiredOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(expiredUri),
+                    rawCallbackUri = expiredUri,
+                )
+            assertThat((expiredOutcome as AuthCallbackOutcome.Failed).errorCode).isEqualTo("invalid_state")
+            assertThat(exchangeCalls).isEqualTo(0)
+
+            coordinator.beginOAuthSignIn(OAuthProvider.GOOGLE)
+            val duplicateUri = "rhyvia-staging://auth/callback?code=single-use-code"
+            val parsed = AuthCallbackParser.parse(duplicateUri)
+            val first = async { coordinator.handleAuthCallback(result = parsed, rawCallbackUri = duplicateUri) }
+            val second = async { coordinator.handleAuthCallback(result = parsed, rawCallbackUri = duplicateUri) }
+            testScheduler.runCurrent()
+            releaseExchange.complete(Unit)
+
+            assertThat(first.await()).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+            assertThat(second.await()).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+
+            val third = coordinator.handleAuthCallback(result = parsed, rawCallbackUri = duplicateUri)
+            assertThat(third).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+            assertThat(exchangeCalls).isEqualTo(1)
         }
 
     @Test

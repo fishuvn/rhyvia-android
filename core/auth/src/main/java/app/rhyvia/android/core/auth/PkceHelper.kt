@@ -1,5 +1,6 @@
 package app.rhyvia.android.core.auth
 
+import app.rhyvia.android.core.network.RhyviaEnvironment
 import java.net.URI
 import java.net.URLDecoder
 import java.security.MessageDigest
@@ -81,6 +82,37 @@ object AuthCallbackParser {
         }
     }
 
+    /**
+     * Verifies that [rawUri] matches the exact OAuth callback endpoint for [environment]
+     * (either the flavor's exact custom scheme callback or its exact trusted HTTPS `/auth/callback`).
+     */
+    fun isExactCallbackForEnvironment(
+        rawUri: String,
+        environment: RhyviaEnvironment,
+    ): Boolean {
+        val uri = runCatching { URI(rawUri) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (uri.userInfo != null) return false
+        val host = uri.host?.lowercase() ?: ""
+        val path = uri.path ?: ""
+        val expectedCustomScheme = environment.oauthCallbackScheme.trim().lowercase()
+        val isExactCustom =
+            scheme == expectedCustomScheme &&
+                scheme in allowedCustomSchemes &&
+                host == "auth" &&
+                path == "/callback"
+        val envOrigin = runCatching { URI(environment.webOrigin.trim()) }.getOrNull()
+        val envHost = envOrigin?.host?.lowercase() ?: ""
+        val isExactHttps =
+            scheme == "https" &&
+                envOrigin?.scheme?.lowercase() == "https" &&
+                host == envHost &&
+                host in allowedHttpsHosts &&
+                uri.port == -1 &&
+                path == "/auth/callback"
+        return isExactCustom || isExactHttps
+    }
+
     private fun resolveTrustedPath(uri: URI): String? {
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: ""
@@ -97,11 +129,17 @@ object AuthCallbackParser {
         return rawQuery
             .split('&')
             .mapNotNull { part ->
+                if (part.isEmpty()) return@mapNotNull null
                 val eq = part.indexOf('=')
-                if (eq <= 0) return@mapNotNull null
-                val key = URLDecoder.decode(part.substring(0, eq), "UTF-8")
-                val value = URLDecoder.decode(part.substring(eq + 1), "UTF-8")
-                key to value
+                if (eq < 0) {
+                    URLDecoder.decode(part, "UTF-8") to ""
+                } else if (eq == 0) {
+                    null
+                } else {
+                    val key = URLDecoder.decode(part.substring(0, eq), "UTF-8")
+                    val value = URLDecoder.decode(part.substring(eq + 1), "UTF-8")
+                    key to value
+                }
             }.toMap()
     }
 }
