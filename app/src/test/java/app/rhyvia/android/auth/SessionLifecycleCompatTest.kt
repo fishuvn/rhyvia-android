@@ -226,11 +226,12 @@ private class ImmediateProfileRemote(
 }
 
 private object StubAccountRemote : AccountLifecycleRemoteDataSource {
+    private val unused = ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, "Unused", false))
+
     override suspend fun deleteAccount(
         accessToken: String,
         confirmation: String,
-    ): ApiOutcome<AccountDeletionResult> =
-        ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, "Unused", false))
+    ): ApiOutcome<AccountDeletionResult> = unused
 }
 
 private class UnauthenticatedModerationRemote : ModerationRemoteDataSource {
