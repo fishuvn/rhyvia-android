@@ -79,6 +79,7 @@ object AppConfigModule {
             refresher = authTokenRefresher,
             codeExchanger = authTokenRefresher,
             environment = environment,
+            sessionRevoker = authTokenRefresher,
             cacheWiper =
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() {

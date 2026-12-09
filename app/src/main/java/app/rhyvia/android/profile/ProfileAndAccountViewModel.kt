@@ -32,9 +32,10 @@ class ProfileAndAccountViewModel
                 profileRemote = profileRemote,
                 accountRemote = accountRemote,
                 cache = cache,
-                onPerformLocalSignOut = { session ->
-                    pushLifecycleManager.cleanupBeforeSignOut(session)
-                    authCoordinator.signOutLocally()
+                onPerformLocalSignOut = {
+                    authCoordinator.signOut(
+                        beforeServerRevoke = { captured -> pushLifecycleManager.cleanupBeforeSignOut(captured) },
+                    )
                 },
                 onClearMediaCaches = mediaImageCache::clearAll,
             )
@@ -47,14 +48,17 @@ class ProfileAndAccountViewModel
                     val session = (authState as? AuthState.Authenticated)?.session
                     controller.syncSession(session)
                     if (session != null) {
-                        controller.loadProfile(session)
+                        val valid = authCoordinator.ensureValidSession()
+                        if (valid != null) {
+                            controller.loadProfile(valid)
+                        }
                     }
                 }
             }
         }
 
         fun refreshProfile() {
-            viewModelScope.launch { controller.loadProfile(currentSession()) }
+            viewModelScope.launch { controller.loadProfile(authCoordinator.ensureValidSession()) }
         }
 
         fun updateDraft(transform: (ProfileEditDraft) -> ProfileEditDraft) {
@@ -62,7 +66,7 @@ class ProfileAndAccountViewModel
         }
 
         fun saveProfile() {
-            viewModelScope.launch { controller.saveProfile(currentSession()) }
+            viewModelScope.launch { controller.saveProfile(authCoordinator.ensureValidSession()) }
         }
 
         fun signOut() {
@@ -70,7 +74,7 @@ class ProfileAndAccountViewModel
         }
 
         fun deleteAccount(confirmationText: String) {
-            viewModelScope.launch { controller.deleteAccount(currentSession(), confirmationText) }
+            viewModelScope.launch { controller.deleteAccount(authCoordinator.ensureValidSession(), confirmationText) }
         }
 
         private fun currentSession(): StoredAuthSession? =

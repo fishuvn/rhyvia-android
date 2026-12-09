@@ -100,13 +100,16 @@ data class ModerationConsoleCallbacks(
 class ModerationController(
     private val moderationRemote: ModerationRemoteDataSource,
     private val profileRemote: ProfileRemoteDataSource,
+    private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
 ) {
     private val _state = MutableStateFlow(ModerationUiState())
     val state: StateFlow<ModerationUiState> = _state.asStateFlow()
+    private var sessionGeneration: Long = 0L
 
     fun syncSession(session: StoredAuthSession?) {
-        val nextUserId = session?.userId
+        val nextUserId = validSession(session)?.userId
         if (_state.value.activeUserId != nextUserId) {
+            sessionGeneration += 1L
             // Wipe every account-scoped moderator queue, audit list, and abuse draft on sign-out or switch.
             _state.value = ModerationUiState(activeUserId = nextUserId)
         }
@@ -122,14 +125,20 @@ class ModerationController(
 
     suspend fun refreshAuthority(session: StoredAuthSession?): AccountSafetyCapabilities {
         syncSession(session)
-        if (session == null) {
+        val valid = validSession(session)
+        if (valid == null) {
             val guest = AccountSafetyCapabilities()
             _state.update { it.copy(accountSafety = guest, isCheckingAuthority = false) }
             return guest
         }
+        val generation = sessionGeneration
         _state.update { it.copy(isCheckingAuthority = true) }
+        val outcome = profileRemote.fetchMyProfile(valid.accessToken, valid.userId)
+        if (sessionGeneration != generation) {
+            return _state.value.accountSafety
+        }
         val safety =
-            when (val outcome = profileRemote.fetchMyProfile(session.accessToken, session.userId)) {
+            when (outcome) {
                 is ApiOutcome.Success ->
                     AccountSafetyEvaluator.fromProfile(
                         profile = outcome.data,
@@ -162,9 +171,15 @@ class ModerationController(
     }
 
     suspend fun loadQueues(session: StoredAuthSession?) {
-        val safety = refreshAuthority(session)
-        if (session == null || !safety.canAccessModeration) {
-            val code = if (safety.isBanned) CanonicalErrorCode.SUSPENDED else CanonicalErrorCode.FORBIDDEN
+        val valid = validSession(session)
+        val safety = refreshAuthority(valid)
+        if (valid == null || !safety.canAccessModeration) {
+            val code =
+                when {
+                    valid == null -> CanonicalErrorCode.UNAUTHENTICATED
+                    safety.isBanned -> CanonicalErrorCode.SUSPENDED
+                    else -> CanonicalErrorCode.FORBIDDEN
+                }
             val message =
                 safety.restrictionBanner
                     ?: "Moderator or admin permissions are required to view moderation queues."
@@ -176,11 +191,13 @@ class ModerationController(
             }
             return
         }
+        val generation = sessionGeneration
         _state.update { it.copy(isLoadingQueues = true, queueError = null, permissionRevokedBanner = null) }
-        val venuesRes = moderationRemote.fetchOpenVenueRequests(session.accessToken)
-        val reportsRes = moderationRemote.fetchOpenProblemReports(session.accessToken)
-        val flagsRes = moderationRemote.fetchOpenContentFlags(session.accessToken)
-        val auditRes = moderationRemote.fetchModerationAuditHistory(session.accessToken)
+        val venuesRes = moderationRemote.fetchOpenVenueRequests(valid.accessToken)
+        val reportsRes = moderationRemote.fetchOpenProblemReports(valid.accessToken)
+        val flagsRes = moderationRemote.fetchOpenContentFlags(valid.accessToken)
+        val auditRes = moderationRemote.fetchModerationAuditHistory(valid.accessToken)
+        if (sessionGeneration != generation) return
         val firstFailure =
             listOf(venuesRes, reportsRes, flagsRes, auditRes)
                 .filterIsInstance<ApiOutcome.Failure>()
@@ -499,7 +516,23 @@ class ModerationController(
                     }
                 }
             }
+            CanonicalErrorCode.UNAUTHENTICATED -> {
+                val guest = AccountSafetyCapabilities()
+                _state.update {
+                    it.copy(
+                        accountSafety = guest,
+                        venueRequests = emptyList(),
+                        problemReports = emptyList(),
+                        contentFlags = emptyList(),
+                        auditEntries = emptyList(),
+                        permissionRevokedBanner = "Your session expired. Sign in again to continue.",
+                    )
+                }
+            }
             else -> Unit
         }
     }
+
+    private fun validSession(session: StoredAuthSession?): StoredAuthSession? =
+        session?.takeIf { !it.isExpired(clockEpochSec()) }
 }

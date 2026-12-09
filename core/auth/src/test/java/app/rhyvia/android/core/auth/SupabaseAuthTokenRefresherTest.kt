@@ -99,6 +99,8 @@ class SupabaseAuthTokenRefresherTest {
         storage: SessionStorage,
         refresher: SupabaseAuthTokenRefresher,
         environment: RhyviaEnvironment? = configuredEnv,
+        sessionRevoker: AuthSessionRevoker? = refresher,
+        logoutTimeoutMs: Long = 5_000L,
         onWipe: () -> Unit = {},
         clockEpochSec: () -> Long = { 2_000L },
     ): AuthSessionCoordinator =
@@ -107,6 +109,8 @@ class SupabaseAuthTokenRefresherTest {
             refresher = refresher,
             codeExchanger = refresher,
             environment = environment,
+            sessionRevoker = sessionRevoker,
+            logoutTimeoutMs = logoutTimeoutMs,
             cacheWiper =
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() = onWipe()
@@ -167,13 +171,19 @@ class SupabaseAuthTokenRefresherTest {
         }
 
     @Test
-    fun `returns null on HTTP 400 and 401 so coordinator signs out locally`() =
+    fun `clears credentials only on documented Supabase invalid-session error codes`() =
         runTest {
-            for (status in listOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized)) {
+            val cases =
+                listOf(
+                    HttpStatusCode.BadRequest to "refresh_token_not_found",
+                    HttpStatusCode.BadRequest to "refresh_token_already_used",
+                    HttpStatusCode.Unauthorized to "session_expired",
+                )
+            for ((status, code) in cases) {
                 val engine =
                     MockEngine {
                         respond(
-                            content = """{"error":"invalid_grant","error_description":"Invalid Refresh Token"}""",
+                            content = """{"error_code":"$code","msg":"Session invalid"}""",
                             status = status,
                             headers = jsonHeaders,
                         )
@@ -189,9 +199,117 @@ class SupabaseAuthTokenRefresherTest {
                 coordinator.restoreSession()
 
                 assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+                assertThat(coordinator.sessionNotice.value).isNotNull()
                 assertThat(storage.cleared).isTrue()
+                assertThat(storage.session).isNull()
                 assertThat(wiped).isTrue()
             }
+        }
+
+    @Test
+    fun `preserves stored credentials on generic 400 or 401 and 503 without reusing expired access token`() =
+        runTest {
+            val payloads =
+                listOf(
+                    HttpStatusCode.BadRequest to """{"error":"invalid_grant","error_description":"Ambiguous"}""",
+                    HttpStatusCode.Unauthorized to """{"message":"Gateway auth header issue"}""",
+                    HttpStatusCode.ServiceUnavailable to """{"message":"Upstream unavailable"}""",
+                )
+            for ((status, body) in payloads) {
+                val engine = MockEngine { respond(body, status, jsonHeaders) }
+                val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json)
+                val expired = StoredAuthSession("u-1", "expired-jwt", "still-valid-refresh", 100L)
+                val storage = InMemoryTestStorage().apply { session = expired }
+                var wiped = false
+                val coordinator = buildCoordinator(storage, refresher, onWipe = { wiped = true }) { 1_000L }
+
+                val ensured = coordinator.ensureValidSession()
+
+                assertThat(ensured).isNull()
+                assertThat(storage.cleared).isFalse()
+                assertThat(storage.session).isEqualTo(expired)
+                assertThat(wiped).isFalse()
+            }
+        }
+
+    @Test
+    fun `coalesces concurrent ensureValidSession refreshes into a single token request`() =
+        runTest {
+            var refreshCalls = 0
+            val release = CompletableDeferred<Unit>()
+            val engine =
+                MockEngine {
+                    refreshCalls += 1
+                    release.await()
+                    respond(ROTATED_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json) { 2_000L }
+            val storage =
+                InMemoryTestStorage().apply {
+                    session = StoredAuthSession(TEST_USER_ID, "expired-jwt", "old-refresh", 1_500L)
+                }
+            val coordinator = buildCoordinator(storage = storage, refresher = refresher) { 2_000L }
+
+            val jobs = List(5) { async { coordinator.ensureValidSession() } }
+            testScheduler.runCurrent()
+            release.complete(Unit)
+
+            val results = jobs.map { it.await() }
+            assertThat(refreshCalls).isEqualTo(1)
+            results.forEach { session ->
+                assertThat(session?.accessToken).isEqualTo("new-access-jwt")
+            }
+        }
+
+    @Test
+    fun `signOut invalidates locally before bounded scope=local logout and blocks late refresh restoration`() =
+        runTest {
+            var logoutScope: String? = null
+            var logoutAuthHeader: String? = null
+            var logoutApiKey: String? = null
+            val releaseRefresh = CompletableDeferred<Unit>()
+            val releaseLogout = CompletableDeferred<Unit>()
+            val engine =
+                MockEngine { request ->
+                    if (request.url.encodedPath == "/auth/v1/logout") {
+                        logoutScope = request.url.parameters["scope"]
+                        logoutAuthHeader = request.headers[HttpHeaders.Authorization]
+                        logoutApiKey = request.headers["apikey"]
+                        releaseLogout.await()
+                        respond("", HttpStatusCode.NoContent)
+                    } else {
+                        releaseRefresh.await()
+                        respond(ROTATED_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                    }
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json) { 2_000L }
+            val storage =
+                InMemoryTestStorage().apply {
+                    session = StoredAuthSession(TEST_USER_ID, "old-access", "old-refresh", 1_500L)
+                }
+            val coordinator =
+                buildCoordinator(storage = storage, refresher = refresher, logoutTimeoutMs = 2_000L) { 2_000L }
+
+            val lateRefresh = async { coordinator.ensureValidSession() }
+            testScheduler.runCurrent()
+
+            val signOutJob = launch { coordinator.signOut() }
+            testScheduler.runCurrent()
+
+            assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+            assertThat(storage.session).isNull()
+            assertThat(storage.cleared).isTrue()
+
+            releaseRefresh.complete(Unit)
+            assertThat(lateRefresh.await()).isNull()
+            assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+            assertThat(storage.session).isNull()
+
+            releaseLogout.complete(Unit)
+            signOutJob.join()
+            assertThat(logoutScope).isEqualTo("local")
+            assertThat(logoutAuthHeader).isEqualTo("Bearer old-access")
+            assertThat(logoutApiKey).isEqualTo("public-anon-key-only")
         }
 
     @Test

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AuthState {
     data object Loading : AuthState
@@ -41,8 +42,36 @@ sealed interface AuthCallbackOutcome {
     ) : AuthCallbackOutcome
 }
 
+sealed interface TokenRefreshResult {
+    data class Refreshed(
+        val session: StoredAuthSession,
+    ) : TokenRefreshResult
+
+    data class InvalidSession(
+        val errorCode: String,
+        val message: String? = null,
+    ) : TokenRefreshResult
+
+    data class TransientOrAmbiguousFailure(
+        val message: String? = null,
+    ) : TokenRefreshResult
+}
+
 interface AuthTokenRefresher {
     suspend fun refresh(refreshToken: String): StoredAuthSession?
+
+    suspend fun refreshDetailed(refreshToken: String): TokenRefreshResult {
+        val session = refresh(refreshToken)
+        return if (session != null) {
+            TokenRefreshResult.Refreshed(session)
+        } else {
+            TokenRefreshResult.TransientOrAmbiguousFailure("Token refresh did not return a session.")
+        }
+    }
+}
+
+interface AuthSessionRevoker {
+    suspend fun revokeCurrentSession(accessToken: String): Boolean
 }
 
 interface AuthCodeExchanger {
@@ -60,6 +89,7 @@ interface LocalCacheWiper {
  * Coordinates guest vs. authenticated session lifecycle without leaking tokens or
  * assuming live Supabase credentials during unit tests.
  */
+@Suppress("LongParameterList")
 class AuthSessionCoordinator(
     private val storage: SessionStorage,
     private val refresher: AuthTokenRefresher,
@@ -67,8 +97,13 @@ class AuthSessionCoordinator(
     private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
     private val codeExchanger: AuthCodeExchanger? = null,
     private val environment: RhyviaEnvironment? = null,
+    private val sessionRevoker: AuthSessionRevoker? = null,
+    private val logoutTimeoutMs: Long = DEFAULT_LOGOUT_TIMEOUT_MS,
 ) {
     private val pkceMutex = Mutex()
+    private val refreshMutex = Mutex()
+    private var sessionGeneration: Long = 0L
+    private var inFlightRefresh: InFlightRefresh? = null
     private val inFlightCodeExchanges = mutableMapOf<String, CompletableDeferred<AuthCallbackOutcome>>()
     private val completedCodeOutcomes = LinkedHashMap<String, AuthCallbackOutcome>()
 
@@ -77,6 +112,9 @@ class AuthSessionCoordinator(
 
     private val _callbackOutcome = MutableStateFlow<AuthCallbackOutcome>(AuthCallbackOutcome.Idle)
     val callbackOutcome: StateFlow<AuthCallbackOutcome> = _callbackOutcome.asStateFlow()
+
+    private val _sessionNotice = MutableStateFlow<String?>(null)
+    val sessionNotice: StateFlow<String?> = _sessionNotice.asStateFlow()
 
     suspend fun restoreSession() {
         val stored = storage.readSession()
@@ -90,20 +128,27 @@ class AuthSessionCoordinator(
             return
         }
 
-        val refreshed =
-            try {
-                refresher.refresh(stored.refreshToken)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                null
-            }
-        if (refreshed != null) {
-            storage.writeSession(refreshed)
-            _state.value = AuthState.Authenticated(refreshed)
-        } else {
-            signOutLocally()
+        val valid = ensureValidSession()
+        if (valid == null && _state.value is AuthState.Loading) {
+            _state.value = AuthState.Guest
         }
+    }
+
+    /**
+     * Returns a non-expired [StoredAuthSession], coalescing concurrent refreshes into a single
+     * network request. Preserves stored credentials on transient or ambiguous refresh failures
+     * without ever returning an expired access token.
+     */
+    suspend fun ensureValidSession(): StoredAuthSession? =
+        when (val plan = prepareRefreshPlan()) {
+            RefreshPlan.NoSession -> null
+            is RefreshPlan.AlreadyValid -> plan.session
+            is RefreshPlan.JoinInFlight -> plan.deferred.await()
+            is RefreshPlan.Execute -> runCoalescedRefresh(plan)
+        }
+
+    fun clearSessionNotice() {
+        _sessionNotice.value = null
     }
 
     suspend fun beginPkceFlow(): PkcePair {
@@ -165,19 +210,165 @@ class AuthSessionCoordinator(
     }
 
     suspend fun onSessionEstablished(session: StoredAuthSession) {
-        val previousUserId = (_state.value as? AuthState.Authenticated)?.session?.userId
-        if (previousUserId != null && previousUserId != session.userId) {
+        val shouldWipeCaches =
+            refreshMutex.withLock {
+                val previousUserId = (_state.value as? AuthState.Authenticated)?.session?.userId
+                sessionGeneration += 1L
+                inFlightRefresh = null
+                storage.writeSession(session)
+                _state.value = AuthState.Authenticated(session)
+                _sessionNotice.value = null
+                previousUserId != null && previousUserId != session.userId
+            }
+        if (shouldWipeCaches) {
             cacheWiper.wipeAccountScopedCaches()
         }
-        storage.writeSession(session)
-        _state.value = AuthState.Authenticated(session)
+    }
+
+    /**
+     * Captures the active session, immediately invalidates local credentials and state so
+     * observing stores clear synchronously and late refreshes cannot restore the session, then
+     * runs bounded current-session-only server cleanup (`POST /auth/v1/logout?scope=local`).
+     */
+    suspend fun signOut(beforeServerRevoke: (suspend (StoredAuthSession) -> Unit)? = null) {
+        val captured = invalidateLocalSession(notice = null)
+        if (captured != null) {
+            runBoundedCleanup(logoutTimeoutMs) {
+                beforeServerRevoke?.invoke(captured)
+            }
+            runBoundedCleanup(logoutTimeoutMs) {
+                sessionRevoker?.revokeCurrentSession(captured.accessToken)
+            }
+        }
     }
 
     suspend fun signOutLocally() {
-        storage.clearAll()
+        invalidateLocalSession(notice = null)
+    }
+
+    private suspend fun invalidateLocalSession(notice: String?): StoredAuthSession? {
+        val captured =
+            refreshMutex.withLock {
+                val current = (_state.value as? AuthState.Authenticated)?.session ?: storage.readSession()
+                sessionGeneration += 1L
+                inFlightRefresh = null
+                storage.clearAll()
+                _state.value = AuthState.Guest
+                _callbackOutcome.value = AuthCallbackOutcome.Idle
+                _sessionNotice.value = notice
+                current
+            }
         cacheWiper.wipeAccountScopedCaches()
-        _state.value = AuthState.Guest
-        _callbackOutcome.value = AuthCallbackOutcome.Idle
+        return captured
+    }
+
+    private suspend fun prepareRefreshPlan(): RefreshPlan =
+        refreshMutex.withLock {
+            val candidate = (_state.value as? AuthState.Authenticated)?.session ?: storage.readSession()
+            val existing = inFlightRefresh
+            when {
+                candidate == null -> RefreshPlan.NoSession
+                !candidate.isExpired(clockEpochSec()) -> {
+                    _state.value = AuthState.Authenticated(candidate)
+                    RefreshPlan.AlreadyValid(candidate)
+                }
+                existing != null && existing.generation == sessionGeneration ->
+                    RefreshPlan.JoinInFlight(existing.deferred)
+                else -> {
+                    val deferred = CompletableDeferred<StoredAuthSession?>()
+                    val generation = sessionGeneration
+                    inFlightRefresh = InFlightRefresh(generation = generation, deferred = deferred)
+                    RefreshPlan.Execute(
+                        refreshToken = candidate.refreshToken,
+                        generation = generation,
+                        deferred = deferred,
+                    )
+                }
+            }
+        }
+
+    private suspend fun runCoalescedRefresh(plan: RefreshPlan.Execute): StoredAuthSession? {
+        val result =
+            try {
+                refresher.refreshDetailed(plan.refreshToken)
+            } catch (ce: CancellationException) {
+                withContext(NonCancellable) {
+                    refreshMutex.withLock {
+                        if (inFlightRefresh?.deferred === plan.deferred) {
+                            inFlightRefresh = null
+                        }
+                    }
+                    plan.deferred.complete(null)
+                }
+                throw ce
+            } catch (ex: Exception) {
+                TokenRefreshResult.TransientOrAmbiguousFailure(ex.message)
+            }
+        return finishCoalescedRefresh(plan = plan, result = result)
+    }
+
+    private suspend fun finishCoalescedRefresh(
+        plan: RefreshPlan.Execute,
+        result: TokenRefreshResult,
+    ): StoredAuthSession? {
+        var shouldWipeCaches = false
+        val resolved =
+            refreshMutex.withLock {
+                if (inFlightRefresh?.deferred === plan.deferred) {
+                    inFlightRefresh = null
+                }
+                if (sessionGeneration != plan.generation) {
+                    null
+                } else {
+                    when (result) {
+                        is TokenRefreshResult.Refreshed -> {
+                            val persisted = runCatching { storage.writeSession(result.session) }.isSuccess
+                            if (persisted) {
+                                _state.value = AuthState.Authenticated(result.session)
+                                _sessionNotice.value = null
+                                result.session
+                            } else {
+                                null
+                            }
+                        }
+                        is TokenRefreshResult.InvalidSession -> {
+                            sessionGeneration += 1L
+                            storage.clearAll()
+                            _state.value = AuthState.Guest
+                            _callbackOutcome.value = AuthCallbackOutcome.Idle
+                            _sessionNotice.value = SESSION_EXPIRED_NOTICE
+                            shouldWipeCaches = true
+                            null
+                        }
+                        is TokenRefreshResult.TransientOrAmbiguousFailure -> {
+                            if (_state.value is AuthState.Loading) {
+                                _state.value = AuthState.Guest
+                            }
+                            null
+                        }
+                    }
+                }
+            }
+        if (shouldWipeCaches) {
+            cacheWiper.wipeAccountScopedCaches()
+        }
+        plan.deferred.complete(resolved)
+        return resolved
+    }
+
+    private suspend fun runBoundedCleanup(
+        timeoutMs: Long,
+        block: suspend () -> Unit,
+    ) {
+        withTimeoutOrNull(timeoutMs) {
+            try {
+                block()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Best-effort remote cleanup after local session invalidation.
+            }
+        }
     }
 
     private suspend fun exchangePkceAuthorizationCode(
@@ -289,6 +480,29 @@ class AuthSessionCoordinator(
             message = "Sign-in callback did not match this build environment.",
         )
 
+    private data class InFlightRefresh(
+        val generation: Long,
+        val deferred: CompletableDeferred<StoredAuthSession?>,
+    )
+
+    private sealed interface RefreshPlan {
+        data object NoSession : RefreshPlan
+
+        data class AlreadyValid(
+            val session: StoredAuthSession,
+        ) : RefreshPlan
+
+        data class JoinInFlight(
+            val deferred: CompletableDeferred<StoredAuthSession?>,
+        ) : RefreshPlan
+
+        data class Execute(
+            val refreshToken: String,
+            val generation: Long,
+            val deferred: CompletableDeferred<StoredAuthSession?>,
+        ) : RefreshPlan
+    }
+
     private sealed interface PkceExchangePlan {
         data class AlreadyCompleted(
             val outcome: AuthCallbackOutcome,
@@ -311,5 +525,7 @@ class AuthSessionCoordinator(
     private companion object {
         const val PKCE_TTL_SECONDS = 600L
         const val MAX_RECORDED_AUTH_CODES = 64
+        const val DEFAULT_LOGOUT_TIMEOUT_MS = 5_000L
+        const val SESSION_EXPIRED_NOTICE = "Your session expired. Please sign in again."
     }
 }
