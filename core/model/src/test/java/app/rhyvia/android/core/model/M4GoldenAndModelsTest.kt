@@ -113,25 +113,26 @@ class M4GoldenAndModelsTest {
         val threadId = "11111111-1111-4111-8111-111111111111"
         val postId = "22222222-2222-4222-8222-222222222222"
 
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/venues/aeon-3f"))
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn/venues/aeon-3f"))
             .isEqualTo(RhyviaDeepLink.VenueDetail("aeon-3f"))
         assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia-staging.vercel.app/songs"))
             .isEqualTo(RhyviaDeepLink.Songs)
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/forum/$threadId?post=$postId"))
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn/forum/$threadId?post=$postId"))
             .isEqualTo(RhyviaDeepLink.ForumThread(threadId, postId))
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/profile?tab=contributions"))
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn/profile?tab=contributions"))
             .isEqualTo(RhyviaDeepLink.Profile("contributions"))
 
         // Rejected external, cleartext, scheme-injection, userinfo, port, and traversal inputs
         assertThat(DeepLinkValidator.parseAppLinkUri("https://evil.example/venues/aeon-3f")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app.evil.com/songs")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("http://rhyvia.app/venues/aeon-3f")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn.evil.com/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("http://rhyvia.fishu.io.vn/venues/aeon-3f")).isNull()
         assertThat(DeepLinkValidator.parseAppLinkUri("javascript:alert(1)")).isNull()
         assertThat(DeepLinkValidator.parseAppLinkUri("file:///etc/passwd")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app@evil.example/songs")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app:8443/songs")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/venues/../admin")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/venues/%2e%2e/admin")).isNull()
-        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.app/auth/callback?code=abc")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn@evil.example/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn:8443/songs")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn/venues/../admin")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn/venues/%2e%2e/admin")).isNull()
+        assertThat(DeepLinkValidator.parseAppLinkUri("https://rhyvia.fishu.io.vn/auth/callback?code=abc")).isNull()
     }
 }

@@ -3,7 +3,7 @@
 Native Kotlin + Jetpack Compose Android application for RHYVIA (phones & tablets).
 
 - **Independent Repository:** Integrates with `/srv/antigravity/maimap` via versioned contracts (`docs/api/openapi.yaml` and `docs/api/SUPABASE_CONTRACTS.md`).
-- **Canonical Production Domain:** `https://rhyvia.app` (`https://staging.rhyvia.app` staging, `http://10.0.2.2:3000` local emulator dev).
+- **Canonical Production Domain:** `https://rhyvia.fishu.io.vn` (`https://rhyvia-staging.vercel.app` staging, `http://10.0.2.2:3000` local emulator dev).
 - **Provisional Application ID:** `app.rhyvia.android` *(verify Google Play Console ownership before registering)*.
 - **SDK Targets:** `minSdk = 26` (Android 8.0) · `compileSdk = 36` · `targetSdk = 36` (Android 16).
 - **Target ABIs:** `armeabi-v7a`, `arm64-v8a` (release AAB + split APKs), plus `x86_64` / `x86` for debug/emulator verification.

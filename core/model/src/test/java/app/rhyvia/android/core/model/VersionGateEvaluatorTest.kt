@@ -11,7 +11,7 @@ class VersionGateEvaluatorTest {
         maintenanceMessage: String? = null,
     ) = MobileMetaResponse(
         apiVersion = 1,
-        canonicalDomain = "https://rhyvia.app",
+        canonicalDomain = "https://rhyvia.fishu.io.vn",
         configured = true,
         minVersion = VersionThreshold(androidVersionCode = minAndroid, iosBuild = 1),
         recommendedVersion = VersionThreshold(androidVersionCode = recAndroid, iosBuild = 1),

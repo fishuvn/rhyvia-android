@@ -14,7 +14,7 @@ class MetaApiClientTest {
     private val env =
         RhyviaEnvironment(
             name = "staging",
-            webOrigin = "https://staging.rhyvia.app",
+            webOrigin = "https://rhyvia-staging.vercel.app",
             supabaseUrl = "",
             supabaseAnonKey = "",
             oauthCallbackScheme = "rhyvia-staging",
@@ -51,7 +51,7 @@ class MetaApiClientTest {
             assertThat(outcome).isInstanceOf(ApiOutcome.Success::class.java)
             val data = (outcome as ApiOutcome.Success).data
             assertThat(data.apiVersion).isEqualTo(1)
-            assertThat(data.canonicalDomain).isEqualTo("https://rhyvia.app")
+            assertThat(data.canonicalDomain).isEqualTo("https://rhyvia.fishu.io.vn")
             assertThat(data.featureFlags.notificationsEnabled).isTrue()
             assertThat(data.mapStyles.light).contains("openfreemap.org")
         }

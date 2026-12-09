@@ -43,7 +43,7 @@ class IncomingIntentAndRoutingTest {
         assertThat(IncomingIntentParser.extractValidatedDeepLink(fcmBackgroundIntent))
             .isEqualTo(RhyviaDeepLink.ForumThread(threadId, postId))
 
-        val venueAppLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/venues/round1-shibuya"))
+        val venueAppLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/venues/round1-shibuya"))
         assertThat(IncomingIntentParser.extractValidatedDeepLink(venueAppLink))
             .isEqualTo(RhyviaDeepLink.VenueDetail("round1-shibuya"))
 
@@ -51,7 +51,8 @@ class IncomingIntentAndRoutingTest {
         assertThat(IncomingIntentParser.extractValidatedDeepLink(songsAppLink))
             .isEqualTo(RhyviaDeepLink.Songs)
 
-        val profileAppLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/profile?tab=contributions"))
+        val profileAppLink =
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/profile?tab=contributions"))
         assertThat(IncomingIntentParser.extractValidatedDeepLink(profileAppLink))
             .isEqualTo(RhyviaDeepLink.Profile("contributions"))
     }
@@ -61,18 +62,18 @@ class IncomingIntentAndRoutingTest {
         val invalidIntents =
             listOf(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://evil.example/venues/aeon-3f")),
-                Intent(Intent.ACTION_VIEW, Uri.parse("http://rhyvia.app/venues/aeon-3f")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("http://rhyvia.fishu.io.vn/venues/aeon-3f")),
                 Intent(Intent.ACTION_VIEW, Uri.parse("javascript:alert(1)")),
                 Intent(Intent.ACTION_VIEW, Uri.parse("file:///etc/passwd")),
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/venues/../admin")),
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/venues/%2e%2e/admin")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/venues/../admin")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/venues/%2e%2e/admin")),
                 Intent().apply {
                     putExtra(RhyviaFirebaseMessagingService.FCM_DEEP_LINK_PATH_KEY, "https://evil.example/songs")
                 },
                 Intent().apply {
                     putExtra(RhyviaFirebaseMessagingService.EXTRA_DEEP_LINK_PATH, "/venues/../secret")
                 },
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/auth/callback?code=abc&state=xyz")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/auth/callback?code=abc&state=xyz")),
             )
 
         invalidIntents.forEach { intent ->
@@ -83,7 +84,7 @@ class IncomingIntentAndRoutingTest {
     @Test
     fun `extractAuthCallback parses OAuth and recovery callbacks while rejecting untrusted hosts`() {
         val httpsCallback =
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/auth/callback?code=oauth1&state=st1"))
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/auth/callback?code=oauth1&state=st1"))
         assertThat(IncomingIntentParser.extractAuthCallback(httpsCallback))
             .isEqualTo(AuthCallbackResult.AuthorizationCode(code = "oauth1", state = "st1"))
 
@@ -93,14 +94,16 @@ class IncomingIntentAndRoutingTest {
             .isEqualTo(AuthCallbackResult.AuthorizationCode(code = "oauth2", state = "st2"))
 
         val recoveryCallback =
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/auth/reset-password?code=rec99"))
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/auth/reset-password?code=rec99"))
         assertThat(IncomingIntentParser.extractAuthCallback(recoveryCallback))
             .isEqualTo(AuthCallbackResult.PasswordRecovery(code = "rec99"))
 
         val errorCallback =
             Intent(
                 Intent.ACTION_VIEW,
-                Uri.parse("https://rhyvia.app/auth/callback?error=access_denied&error_description=User+cancelled"),
+                Uri.parse(
+                    "https://rhyvia.fishu.io.vn/auth/callback?error=access_denied&error_description=User+cancelled",
+                ),
             )
         assertThat(IncomingIntentParser.extractAuthCallback(errorCallback))
             .isEqualTo(AuthCallbackResult.Error("access_denied", "User cancelled"))
@@ -108,7 +111,7 @@ class IncomingIntentAndRoutingTest {
         val untrusted = Intent(Intent.ACTION_VIEW, Uri.parse("https://evil.example/auth/callback?code=steal"))
         assertThat(IncomingIntentParser.extractAuthCallback(untrusted)).isNull()
 
-        val nonAuthAppLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.app/venues/aeon-3f"))
+        val nonAuthAppLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://rhyvia.fishu.io.vn/venues/aeon-3f"))
         assertThat(IncomingIntentParser.extractAuthCallback(nonAuthAppLink)).isNull()
     }
 

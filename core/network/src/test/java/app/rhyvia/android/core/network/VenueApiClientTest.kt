@@ -22,7 +22,7 @@ class VenueApiClientTest {
     private val env =
         RhyviaEnvironment(
             name = "prod",
-            webOrigin = "https://rhyvia.app",
+            webOrigin = "https://rhyvia.fishu.io.vn",
             supabaseUrl = "https://example.supabase.co",
             supabaseAnonKey = "public-anon-key",
             oauthCallbackScheme = "rhyvia",

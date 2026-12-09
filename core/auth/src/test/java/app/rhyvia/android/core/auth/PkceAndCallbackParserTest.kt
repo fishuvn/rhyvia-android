@@ -16,16 +16,16 @@ class PkceAndCallbackParserTest {
 
     @Test
     fun `accepts canonical rhyvia app links and custom callback schemes`() {
-        val prod = AuthCallbackParser.parse("https://rhyvia.app/auth/callback?code=abc123&state=xyz")
+        val prod = AuthCallbackParser.parse("https://rhyvia.fishu.io.vn/auth/callback?code=abc123&state=xyz")
         assertThat(prod).isEqualTo(AuthCallbackResult.AuthorizationCode(code = "abc123", state = "xyz"))
 
-        val staging = AuthCallbackParser.parse("https://staging.rhyvia.app/auth/callback?code=stg1")
+        val staging = AuthCallbackParser.parse("https://rhyvia-staging.vercel.app/auth/callback?code=stg1")
         assertThat(staging).isEqualTo(AuthCallbackResult.AuthorizationCode(code = "stg1", state = null))
 
         val custom = AuthCallbackParser.parse("rhyvia://auth/callback?code=custom1&state=s1")
         assertThat(custom).isEqualTo(AuthCallbackResult.AuthorizationCode(code = "custom1", state = "s1"))
 
-        val recovery = AuthCallbackParser.parse("https://rhyvia.app/auth/reset-password?code=rec1")
+        val recovery = AuthCallbackParser.parse("https://rhyvia.fishu.io.vn/auth/reset-password?code=rec1")
         assertThat(recovery).isEqualTo(AuthCallbackResult.PasswordRecovery(code = "rec1"))
     }
 
@@ -33,9 +33,13 @@ class PkceAndCallbackParserTest {
     fun `rejects untrusted hosts and phishing schemes`() {
         assertThat(AuthCallbackParser.parse("https://evil.example/auth/callback?code=steal"))
             .isEqualTo(AuthCallbackResult.Ignored)
+        assertThat(AuthCallbackParser.parse("https://rhyvia.app/auth/callback?code=legacy"))
+            .isEqualTo(AuthCallbackResult.Ignored)
+        assertThat(AuthCallbackParser.parse("https://staging.rhyvia.app/auth/callback?code=legacy"))
+            .isEqualTo(AuthCallbackResult.Ignored)
         assertThat(AuthCallbackParser.parse("javascript:alert(1)"))
             .isEqualTo(AuthCallbackResult.Ignored)
-        assertThat(AuthCallbackParser.parse("http://rhyvia.app/auth/callback?code=cleartext"))
+        assertThat(AuthCallbackParser.parse("http://rhyvia.fishu.io.vn/auth/callback?code=cleartext"))
             .isEqualTo(AuthCallbackResult.Ignored)
     }
 
@@ -43,7 +47,7 @@ class PkceAndCallbackParserTest {
     fun `surfaces oauth provider error responses`() {
         val err =
             AuthCallbackParser.parse(
-                "https://rhyvia.app/auth/callback?error=access_denied&error_description=User+cancelled",
+                "https://rhyvia.fishu.io.vn/auth/callback?error=access_denied&error_description=User+cancelled",
             )
         assertThat(err).isEqualTo(AuthCallbackResult.Error("access_denied", "User cancelled"))
     }

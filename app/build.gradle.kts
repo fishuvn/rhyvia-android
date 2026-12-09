@@ -79,7 +79,7 @@ android {
                 abiFilters += listOf("armeabi-v7a", "arm64-v8a")
             }
             buildConfigField("String", "RHYVIA_ENV_NAME", "\"prod\"")
-            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia.app\"")
+            buildConfigField("String", "RHYVIA_WEB_ORIGIN", "\"https://rhyvia.fishu.io.vn\"")
             buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("PROD_SUPABASE_URL") ?: ""}\"")
             buildConfigField(
                 "String",
@@ -87,7 +87,7 @@ android {
                 "\"${project.findProperty("PROD_SUPABASE_ANON_KEY") ?: ""}\"",
             )
             buildConfigField("String", "OAUTH_CALLBACK_SCHEME", "\"rhyvia\"")
-            manifestPlaceholders["appLinksHost"] = "rhyvia.app"
+            manifestPlaceholders["appLinksHost"] = "rhyvia.fishu.io.vn"
             manifestPlaceholders["oauthScheme"] = "rhyvia"
         }
     }
