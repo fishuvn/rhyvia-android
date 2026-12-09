@@ -301,8 +301,8 @@ class AuthSessionCoordinator(
                     plan.deferred.complete(null)
                 }
                 throw ce
-            } catch (ex: Exception) {
-                TokenRefreshResult.TransientOrAmbiguousFailure(ex.message)
+            } catch (_: Exception) {
+                TokenRefreshResult.TransientOrAmbiguousFailure("Token refresh failed.")
             }
         return finishCoalescedRefresh(plan = plan, result = result)
     }

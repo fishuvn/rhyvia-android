@@ -93,24 +93,37 @@ object AuthCallbackParser {
         val uri = runCatching { URI(rawUri) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
         if (uri.userInfo != null) return false
+        return isExactCustomCallback(uri, scheme, environment) ||
+            isExactHttpsCallback(uri, scheme, environment)
+    }
+
+    private fun isExactCustomCallback(
+        uri: URI,
+        scheme: String,
+        environment: RhyviaEnvironment,
+    ): Boolean {
+        val expectedScheme = environment.oauthCallbackScheme.trim().lowercase()
         val host = uri.host?.lowercase() ?: ""
-        val path = uri.path ?: ""
-        val expectedCustomScheme = environment.oauthCallbackScheme.trim().lowercase()
-        val isExactCustom =
-            scheme == expectedCustomScheme &&
-                scheme in allowedCustomSchemes &&
-                host == "auth" &&
-                path == "/callback"
-        val envOrigin = runCatching { URI(environment.webOrigin.trim()) }.getOrNull()
-        val envHost = envOrigin?.host?.lowercase() ?: ""
-        val isExactHttps =
-            scheme == "https" &&
-                envOrigin?.scheme?.lowercase() == "https" &&
-                host == envHost &&
-                host in allowedHttpsHosts &&
-                uri.port == -1 &&
-                path == "/auth/callback"
-        return isExactCustom || isExactHttps
+        return scheme == expectedScheme &&
+            scheme in allowedCustomSchemes &&
+            host == "auth" &&
+            uri.path == "/callback"
+    }
+
+    private fun isExactHttpsCallback(
+        uri: URI,
+        scheme: String,
+        environment: RhyviaEnvironment,
+    ): Boolean {
+        val envOrigin = runCatching { URI(environment.webOrigin.trim()) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: ""
+        val envHost = envOrigin.host?.lowercase() ?: ""
+        return scheme == "https" &&
+            envOrigin.scheme?.lowercase() == "https" &&
+            host == envHost &&
+            host in allowedHttpsHosts &&
+            uri.port == -1 &&
+            uri.path == "/auth/callback"
     }
 
     private fun resolveTrustedPath(uri: URI): String? {

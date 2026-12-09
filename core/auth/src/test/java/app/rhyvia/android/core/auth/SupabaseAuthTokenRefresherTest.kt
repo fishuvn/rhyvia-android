@@ -98,8 +98,6 @@ class SupabaseAuthTokenRefresherTest {
     private fun buildCoordinator(
         storage: SessionStorage,
         refresher: SupabaseAuthTokenRefresher,
-        environment: RhyviaEnvironment? = configuredEnv,
-        sessionRevoker: AuthSessionRevoker? = refresher,
         logoutTimeoutMs: Long = 5_000L,
         onWipe: () -> Unit = {},
         clockEpochSec: () -> Long = { 2_000L },
@@ -108,8 +106,8 @@ class SupabaseAuthTokenRefresherTest {
             storage = storage,
             refresher = refresher,
             codeExchanger = refresher,
-            environment = environment,
-            sessionRevoker = sessionRevoker,
+            environment = configuredEnv,
+            sessionRevoker = refresher,
             logoutTimeoutMs = logoutTimeoutMs,
             cacheWiper =
                 object : LocalCacheWiper {

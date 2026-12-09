@@ -19,8 +19,11 @@ class LaunchGateControllerTest {
         recommendedVersionCode: Int = 1,
         maintenanceActive: Boolean = false,
         maintenanceMessage: String? = null,
-        lightStyle: String = "https://tiles.openfreemap.org/styles/liberty",
-        darkStyle: String = "https://tiles.openfreemap.org/styles/dark",
+        mapStyles: MapStylesConfig =
+            MapStylesConfig(
+                light = "https://tiles.openfreemap.org/styles/liberty",
+                dark = "https://tiles.openfreemap.org/styles/dark",
+            ),
     ): MobileMetaResponse =
         MobileMetaResponse(
             apiVersion = 1,
@@ -29,7 +32,7 @@ class LaunchGateControllerTest {
             minVersion = VersionThreshold(androidVersionCode = minVersionCode, iosBuild = 1),
             recommendedVersion = VersionThreshold(androidVersionCode = recommendedVersionCode, iosBuild = 1),
             maintenance = MaintenanceNotice(active = maintenanceActive, message = maintenanceMessage),
-            mapStyles = MapStylesConfig(light = lightStyle, dark = darkStyle),
+            mapStyles = mapStyles,
             featureFlags = FeatureFlags(),
         )
 
@@ -44,8 +47,11 @@ class LaunchGateControllerTest {
                         ApiOutcome.Success(
                             meta(
                                 recommendedVersionCode = 3,
-                                lightStyle = "https://tiles.openfreemap.org/styles/custom-light",
-                                darkStyle = "https://tiles.openfreemap.org/styles/custom-dark",
+                                mapStyles =
+                                    MapStylesConfig(
+                                        light = "https://tiles.openfreemap.org/styles/custom-light",
+                                        dark = "https://tiles.openfreemap.org/styles/custom-dark",
+                                    ),
                             ),
                         ),
                     ),

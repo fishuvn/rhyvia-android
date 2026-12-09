@@ -202,52 +202,14 @@ class ProfileAndAccountApiClient(
         code: String,
         message: String?,
         serverRetryable: Boolean?,
-    ): AppError? =
-        when (code) {
-            "SOLE_ADMIN_BLOCKED" ->
-                AppError(
-                    code = CanonicalErrorCode.CONFLICT,
-                    message = message ?: "Assign another active admin before deleting this admin account.",
-                    retryable = serverRetryable ?: false,
-                )
-            "ACCOUNT_DELETION_IN_PROGRESS" ->
-                AppError(
-                    code = CanonicalErrorCode.CONFLICT,
-                    message = message ?: "Account deletion is already in progress. Please wait and try again.",
-                    retryable = serverRetryable ?: true,
-                )
-            "ACCOUNT_DELETION_CONFLICT" ->
-                AppError(
-                    code = CanonicalErrorCode.CONFLICT,
-                    message = message ?: "Account deletion could not be finalized. Please retry.",
-                    retryable = serverRetryable ?: true,
-                )
-            "STAGING_ACCOUNT_ACTION_BLOCKED" ->
-                AppError(
-                    code = CanonicalErrorCode.FORBIDDEN,
-                    message = message ?: "Account deletion is blocked on this staging environment.",
-                    retryable = serverRetryable ?: false,
-                )
-            "PARTIAL_STORAGE_CLEANUP" ->
-                AppError(
-                    code = CanonicalErrorCode.UNAVAILABLE,
-                    message = message ?: "Uploaded media cleanup did not finish. Please retry deletion.",
-                    retryable = serverRetryable ?: true,
-                )
-            "UNCONFIGURED" ->
-                AppError(
-                    code = CanonicalErrorCode.UNAVAILABLE,
-                    message = message ?: "Account deletion service is not configured on this server.",
-                    retryable = serverRetryable ?: false,
-                )
-            "INTERNAL_ERROR" ->
-                AppError(
-                    code = CanonicalErrorCode.UNAVAILABLE,
-                    message = message ?: "Account deletion failed temporarily. Please retry.",
-                    retryable = serverRetryable ?: true,
-                )
-            else -> null
-        }
+    ): AppError? {
+        val spec = ACCOUNT_DELETE_ERROR_SPECS[code] ?: return null
+        return AppError(
+            code = spec.canonicalCode,
+            message = message ?: spec.defaultMessage,
+            retryable = serverRetryable ?: spec.defaultRetryable,
+        )
+    }
 
     private fun mapAccountDeleteHttpFallback(
         httpStatus: Int,
@@ -303,9 +265,60 @@ class ProfileAndAccountApiClient(
             ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, fallbackMessage, true))
         }
 
+    private data class AccountDeleteErrorSpec(
+        val canonicalCode: CanonicalErrorCode,
+        val defaultMessage: String,
+        val defaultRetryable: Boolean,
+    )
+
     companion object {
         private const val PROFILE_SELECT =
             "id,username,display_name,avatar_url,bio,home_country,role,is_banned,created_at,updated_at"
+        private val ACCOUNT_DELETE_ERROR_SPECS =
+            mapOf(
+                "SOLE_ADMIN_BLOCKED" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.CONFLICT,
+                        defaultMessage = "Assign another active admin before deleting this admin account.",
+                        defaultRetryable = false,
+                    ),
+                "ACCOUNT_DELETION_IN_PROGRESS" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.CONFLICT,
+                        defaultMessage = "Account deletion is already in progress. Please wait and try again.",
+                        defaultRetryable = true,
+                    ),
+                "ACCOUNT_DELETION_CONFLICT" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.CONFLICT,
+                        defaultMessage = "Account deletion could not be finalized. Please retry.",
+                        defaultRetryable = true,
+                    ),
+                "STAGING_ACCOUNT_ACTION_BLOCKED" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.FORBIDDEN,
+                        defaultMessage = "Account deletion is blocked on this staging environment.",
+                        defaultRetryable = false,
+                    ),
+                "PARTIAL_STORAGE_CLEANUP" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.UNAVAILABLE,
+                        defaultMessage = "Uploaded media cleanup did not finish. Please retry deletion.",
+                        defaultRetryable = true,
+                    ),
+                "UNCONFIGURED" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.UNAVAILABLE,
+                        defaultMessage = "Account deletion service is not configured on this server.",
+                        defaultRetryable = false,
+                    ),
+                "INTERNAL_ERROR" to
+                    AccountDeleteErrorSpec(
+                        canonicalCode = CanonicalErrorCode.UNAVAILABLE,
+                        defaultMessage = "Account deletion failed temporarily. Please retry.",
+                        defaultRetryable = true,
+                    ),
+            )
     }
 }
 

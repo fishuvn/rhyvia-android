@@ -121,8 +121,8 @@ class SupabaseAuthTokenRefresher(
             TokenRefreshResult.TransientOrAmbiguousFailure(ex.message)
         } catch (ex: SerializationException) {
             TokenRefreshResult.TransientOrAmbiguousFailure(ex.message)
-        } catch (ex: Exception) {
-            TokenRefreshResult.TransientOrAmbiguousFailure(ex.message)
+        } catch (_: Exception) {
+            TokenRefreshResult.TransientOrAmbiguousFailure("Token refresh failed.")
         }
 
     private fun classifyRefreshResponse(
