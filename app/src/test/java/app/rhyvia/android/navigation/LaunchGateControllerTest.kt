@@ -1,0 +1,128 @@
+package app.rhyvia.android.navigation
+
+import app.rhyvia.android.core.model.AppError
+import app.rhyvia.android.core.model.CanonicalErrorCode
+import app.rhyvia.android.core.model.FeatureFlags
+import app.rhyvia.android.core.model.MaintenanceNotice
+import app.rhyvia.android.core.model.MapStylesConfig
+import app.rhyvia.android.core.model.MobileMetaResponse
+import app.rhyvia.android.core.model.VersionGateDecision
+import app.rhyvia.android.core.model.VersionThreshold
+import app.rhyvia.android.core.network.ApiOutcome
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+class LaunchGateControllerTest {
+    private fun meta(
+        minVersionCode: Int = 1,
+        recommendedVersionCode: Int = 1,
+        maintenanceActive: Boolean = false,
+        maintenanceMessage: String? = null,
+        lightStyle: String = "https://tiles.openfreemap.org/styles/liberty",
+        darkStyle: String = "https://tiles.openfreemap.org/styles/dark",
+    ): MobileMetaResponse =
+        MobileMetaResponse(
+            apiVersion = 1,
+            canonicalDomain = "https://rhyvia.fishu.io.vn",
+            configured = true,
+            minVersion = VersionThreshold(androidVersionCode = minVersionCode, iosBuild = 1),
+            recommendedVersion = VersionThreshold(androidVersionCode = recommendedVersionCode, iosBuild = 1),
+            maintenance = MaintenanceNotice(active = maintenanceActive, message = maintenanceMessage),
+            mapStyles = MapStylesConfig(light = lightStyle, dark = darkStyle),
+            featureFlags = FeatureFlags(),
+        )
+
+    @Test
+    fun `initial offline and 503 failures stay recoverable and retry hydrates decision and map styles`() =
+        runTest {
+            val responses =
+                ArrayDeque<ApiOutcome<MobileMetaResponse>>(
+                    listOf(
+                        ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, "Offline", retryable = true)),
+                        ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, "HTTP 503", retryable = true)),
+                        ApiOutcome.Success(
+                            meta(
+                                recommendedVersionCode = 3,
+                                lightStyle = "https://tiles.openfreemap.org/styles/custom-light",
+                                darkStyle = "https://tiles.openfreemap.org/styles/custom-dark",
+                            ),
+                        ),
+                    ),
+                )
+            val controller = LaunchGateController(currentVersionCode = 1) { responses.removeFirst() }
+
+            controller.refresh()
+            assertThat(controller.state.value.versionCheckUnavailable).isTrue()
+            assertThat(controller.state.value.isBlocking).isFalse()
+            assertThat(controller.state.value.decision).isEqualTo(VersionGateDecision.UpToDate)
+            assertThat(controller.state.value.mapStyles).isNull()
+
+            controller.refresh()
+            assertThat(controller.state.value.versionCheckUnavailable).isTrue()
+            assertThat(controller.state.value.isBlocking).isFalse()
+
+            controller.refresh()
+            assertThat(controller.state.value.versionCheckUnavailable).isFalse()
+            assertThat(controller.state.value.decision)
+                .isEqualTo(VersionGateDecision.SoftUpdateRecommended(3))
+            assertThat(controller.state.value.mapStyles?.light)
+                .isEqualTo("https://tiles.openfreemap.org/styles/custom-light")
+
+            controller.dismissSoftUpdate()
+            assertThat(controller.state.value.softUpdateDismissed).isTrue()
+        }
+
+    @Test
+    fun `preserves server-confirmed maintenance block through failed retry and clears on recovery`() =
+        runTest {
+            val responses =
+                ArrayDeque<ApiOutcome<MobileMetaResponse>>(
+                    listOf(
+                        ApiOutcome.Success(meta(maintenanceActive = true, maintenanceMessage = "DB upgrade")),
+                        ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, "HTTP 503", retryable = true)),
+                        ApiOutcome.Success(meta(maintenanceActive = false)),
+                    ),
+                )
+            val controller = LaunchGateController(currentVersionCode = 2) { responses.removeFirst() }
+
+            controller.refresh()
+            assertThat(controller.state.value.isBlocking).isTrue()
+            assertThat(controller.state.value.decision)
+                .isEqualTo(VersionGateDecision.MaintenanceBlocked("DB upgrade"))
+
+            controller.refresh()
+            assertThat(controller.state.value.isBlocking).isTrue()
+            assertThat(controller.state.value.decision)
+                .isEqualTo(VersionGateDecision.MaintenanceBlocked("DB upgrade"))
+            assertThat(controller.state.value.retryErrorMessage).isEqualTo("HTTP 503")
+            assertThat(controller.state.value.versionCheckUnavailable).isFalse()
+
+            controller.refresh()
+            assertThat(controller.state.value.isBlocking).isFalse()
+            assertThat(controller.state.value.decision).isEqualTo(VersionGateDecision.UpToDate)
+            assertThat(controller.state.value.retryErrorMessage).isNull()
+        }
+
+    @Test
+    fun `preserves server-confirmed hard update block through failed retry`() =
+        runTest {
+            val responses =
+                ArrayDeque<ApiOutcome<MobileMetaResponse>>(
+                    listOf(
+                        ApiOutcome.Success(meta(minVersionCode = 5, recommendedVersionCode = 5)),
+                        ApiOutcome.Failure(AppError(CanonicalErrorCode.UNAVAILABLE, "No network", retryable = true)),
+                    ),
+                )
+            val controller = LaunchGateController(currentVersionCode = 2) { responses.removeFirst() }
+
+            controller.refresh()
+            assertThat(controller.state.value.isBlocking).isTrue()
+            assertThat(controller.state.value.decision).isEqualTo(VersionGateDecision.HardUpdateRequired(5))
+
+            controller.refresh()
+            assertThat(controller.state.value.isBlocking).isTrue()
+            assertThat(controller.state.value.decision).isEqualTo(VersionGateDecision.HardUpdateRequired(5))
+            assertThat(controller.state.value.retryErrorMessage).isEqualTo("No network")
+        }
+}

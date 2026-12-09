@@ -211,6 +211,10 @@ class VenueDiscoveryController(
         }
     }
 
+    fun applyMapStyles(styles: MapStylesConfig) {
+        _uiState.update { it.copy(mapStyles = styles) }
+    }
+
     fun onViewportChanged(snapshot: MapViewportSnapshot) {
         debounceJob?.cancel()
         val runUpdate = {
@@ -766,10 +770,6 @@ class VenueDiscoveryViewModel
             )
 
         val uiState: StateFlow<VenueDiscoveryUiState> = controller.uiState
-
-        init {
-            controller.loadMapStyles()
-        }
 
         private companion object {
             const val KEY_GAMES = "venue_games"

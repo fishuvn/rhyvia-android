@@ -1,5 +1,7 @@
 package app.rhyvia.android.navigation
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -27,6 +29,7 @@ import app.rhyvia.android.core.auth.AuthCallbackOutcome
 import app.rhyvia.android.core.auth.AuthCallbackResult
 import app.rhyvia.android.core.model.AbuseReportDraft
 import app.rhyvia.android.core.model.Game
+import app.rhyvia.android.core.model.MapStylesConfig
 import app.rhyvia.android.core.model.MediaPurpose
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
@@ -89,6 +92,7 @@ private data class ShellRoutingState(
     val pendingVenueSlug: String?,
     val pendingProfileTab: ProfileHubTab?,
     val authCallbackOutcome: AuthCallbackOutcome,
+    val mapStyles: MapStylesConfig? = null,
 )
 
 private data class ShellRoutingCallbacks(
@@ -124,6 +128,7 @@ fun RhyviaAdaptiveShell(
     var pendingVenueSlug by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingProfileTab by rememberSaveable { mutableStateOf<ProfileHubTab?>(null) }
     val authCallbackOutcome by authShellViewModel.callbackOutcome.collectAsStateWithLifecycle()
+    val launchGateState by authShellViewModel.launchGateState.collectAsStateWithLifecycle()
 
     val handleDeepLink: (RhyviaDeepLink) -> Unit = { link ->
         val target = resolveDeepLinkTarget(link)
@@ -157,6 +162,7 @@ fun RhyviaAdaptiveShell(
             pendingVenueSlug = pendingVenueSlug,
             pendingProfileTab = pendingProfileTab,
             authCallbackOutcome = authCallbackOutcome,
+            mapStyles = launchGateState.mapStyles,
         )
     val routingCallbacks =
         ShellRoutingCallbacks(
@@ -167,18 +173,34 @@ fun RhyviaAdaptiveShell(
             onDismissAuthCallbackOutcome = authShellViewModel::dismissCallbackOutcome,
         )
 
+    if (launchGateState.isBlocking) {
+        LaunchGateBlockingOverlay(
+            state = launchGateState,
+            onRetry = authShellViewModel::retryLaunchMetaCheck,
+            modifier = modifier,
+        )
+        return
+    }
+
     RhyviaNavigationFrame(
         selected = selected,
         onSelectDestination = { selected = it },
         modifier = modifier,
     ) { contentModifier ->
-        RhyviaDestinationContent(
-            routing = routing,
-            callbacks = routingCallbacks,
-            catalogViewModel = catalogViewModel,
-            forumViewModel = forumViewModel,
-            modifier = contentModifier,
-        )
+        Column(modifier = contentModifier.fillMaxSize()) {
+            LaunchGateBanner(
+                state = launchGateState,
+                onRetry = authShellViewModel::retryLaunchMetaCheck,
+                onDismissSoftUpdate = authShellViewModel::dismissSoftUpdateBanner,
+            )
+            RhyviaDestinationContent(
+                routing = routing,
+                callbacks = routingCallbacks,
+                catalogViewModel = catalogViewModel,
+                forumViewModel = forumViewModel,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -224,6 +246,7 @@ private fun RhyviaDestinationContent(
                 games = catalogState.allGames,
                 pendingVenueSlug = routing.pendingVenueSlug,
                 onPendingVenueSlugConsumed = callbacks.onVenueSlugConsumed,
+                launchMapStyles = routing.mapStyles,
                 modifier = modifier,
             )
         TopLevelDestination.GAMES ->
@@ -434,6 +457,7 @@ private fun VenueDiscoveryRoute(
     games: List<Game>,
     pendingVenueSlug: String?,
     onPendingVenueSlugConsumed: () -> Unit,
+    launchMapStyles: MapStylesConfig?,
     modifier: Modifier = Modifier,
     venueDiscoveryViewModel: VenueDiscoveryViewModel = hiltViewModel(),
     contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
@@ -445,6 +469,12 @@ private fun VenueDiscoveryRoute(
     val activeTarget by mediaUploadViewModel.activeTarget.collectAsStateWithLifecycle()
     var showReportDialog by rememberSaveable { mutableStateOf(false) }
     var showChangeDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(launchMapStyles) {
+        if (launchMapStyles != null) {
+            venueDiscoveryViewModel.controller.applyMapStyles(launchMapStyles)
+        }
+    }
 
     LaunchedEffect(pendingVenueSlug) {
         if (pendingVenueSlug != null) {
