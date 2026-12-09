@@ -1,4 +1,4 @@
-# RHYVIA Android - M3.4 Cabinet-Aware Venue Discovery Contract & Architecture
+# RHYVIA Android — M3.4 Cabinet-Aware Venue Discovery Contract & Architecture
 
 ## 1. Backend API Contract (M3.2 Authoritative Reference)
 
