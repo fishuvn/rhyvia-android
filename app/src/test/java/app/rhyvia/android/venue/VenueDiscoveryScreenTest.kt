@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -75,16 +77,19 @@ class VenueDiscoveryScreenTest {
             ),
         )
 
+    @Suppress("LongParameterList")
     private fun noopCallbacks(
         onToggleGame: (String) -> Unit = {},
         onSetViewMode: (DiscoveryViewMode) -> Unit = {},
         onSelectVenue: (VenueSummary) -> Unit = {},
         onSearchThisArea: () -> Unit = {},
+        onRefresh: () -> Unit = {},
+        onClearFilters: () -> Unit = {},
     ): VenueDiscoveryCallbacks =
         VenueDiscoveryCallbacks(
             onViewportChanged = {},
             onSearchThisArea = onSearchThisArea,
-            onRefresh = {},
+            onRefresh = onRefresh,
             onLocateMe = {},
             onLocationPermissionDenied = {},
             onReturnToUserLocation = {},
@@ -94,7 +99,7 @@ class VenueDiscoveryScreenTest {
             onToggleWorkingOnly = {},
             onUpdateMinCabinets = {},
             onUpdateStatusFilter = {},
-            onClearFilters = {},
+            onClearFilters = onClearFilters,
             onSelectMarker = {},
             onSelectVenue = onSelectVenue,
             onZoomIntoCluster = {},
@@ -174,5 +179,119 @@ class VenueDiscoveryScreenTest {
         composeRule.onNodeWithText("List", substring = true).performClick()
         composeRule.onNodeWithText("AEON Arcade 3F").assertIsDisplayed()
         composeRule.onNodeWithText("AEON Arcade 4F").assertIsDisplayed()
+    }
+
+    @Test
+    fun `renders distinct loading, empty-area, and request-failure states with working actions`() {
+        var retried = false
+        var searchedArea = false
+        var clearedFilters = false
+        var uiState by mutableStateOf(VenueDiscoveryUiState(isLoading = true, hasLoadedOnce = false))
+
+        composeRule.setContent {
+            RhyviaTheme {
+                VenueDiscoveryScreen(
+                    state = uiState,
+                    games = games,
+                    callbacks =
+                        noopCallbacks(
+                            onSearchThisArea = { searchedArea = true },
+                            onRefresh = { retried = true },
+                            onClearFilters = { clearedFilters = true },
+                        ),
+                    mapContent = { mod -> Box(mod) { Text("MapCanvasStub") } },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Fetching arcades and cabinet counts for the current map view.").assertIsDisplayed()
+
+        uiState = VenueDiscoveryUiState(isLoading = false, hasLoadedOnce = true)
+        composeRule.onNodeWithText("No venues in this area").assertIsDisplayed()
+        composeRule.onNodeWithText("Search this area").performClick()
+        assertThat(searchedArea).isTrue()
+
+        uiState = VenueDiscoveryUiState(isLoading = false, hasLoadedOnce = true, verifiedOnly = true)
+        composeRule.onNodeWithText("No matching venues in this area").assertIsDisplayed()
+        composeRule.onNodeWithText("Active filters are hiding venues here", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Clear filters").onLast().performClick()
+        assertThat(clearedFilters).isTrue()
+
+        uiState =
+            VenueDiscoveryUiState(
+                isLoading = false,
+                hasLoadedOnce = false,
+                error = AppError(CanonicalErrorCode.UNAVAILABLE, "Staging server timed out"),
+            )
+        composeRule.onNodeWithText("Couldn't load venues").assertIsDisplayed()
+        composeRule.onNodeWithText("Staging server timed out").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").performClick()
+        assertThat(retried).isTrue()
+    }
+
+    @Test
+    fun `renders Hanoi staging viewport totals of 2 venues and 4 cabinets`() {
+        val hanoiVenues =
+            listOf(
+                VenueSummary(
+                    id = "47958d6e-a002-419a-96ff-b2ba33fe7106",
+                    slug = "dream-games-long-bi-n",
+                    name = "Dream Games Long Biên",
+                    address = "27 Đ. Cổ Linh, Long Biên, Hà Nội, Vietnam",
+                    city = "Hà Nội",
+                    countryCode = "VN",
+                    lat = 21.0267875,
+                    lng = 105.9004656,
+                    status = VenueStatus.ACTIVE,
+                    isVerified = true,
+                    totalCabinetCount = 3,
+                    inventoryStatus = InventoryStatus.CONFIRMED,
+                    games =
+                        listOf(
+                            VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 2, 2),
+                            VenueGameAggregate("chunithm", "CHUNITHM", "CHUNI", "#F59E0B", 1, 1),
+                        ),
+                ),
+                VenueSummary(
+                    id = "16dcc134-4571-49f6-90ef-e007d0f9b09d",
+                    slug = "timezone-long-bien",
+                    name = "Timezone Long Bien",
+                    address = "AEON Mall Long Biên, Hanoi, Hà Nội, Vietnam",
+                    city = "Hanoi",
+                    countryCode = "VN",
+                    lat = 21.0271231,
+                    lng = 105.8999586,
+                    status = VenueStatus.ACTIVE,
+                    isVerified = true,
+                    totalCabinetCount = 1,
+                    inventoryStatus = InventoryStatus.CONFIRMED,
+                    games = listOf(VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 1, 1)),
+                ),
+            )
+        val output =
+            CabinetClusterEngine.clusterVenues(
+                ClusterInput(venues = hanoiVenues, zoom = 12.0, totalInBounds = 2, truncated = false),
+            )
+        val uiState =
+            VenueDiscoveryUiState(
+                rawVenues = hanoiVenues,
+                qualifyingVenues = hanoiVenues,
+                clusterOutput = output,
+                totalInBounds = 2,
+                hasLoadedOnce = true,
+            )
+
+        composeRule.setContent {
+            RhyviaTheme {
+                VenueDiscoveryScreen(
+                    state = uiState,
+                    games = games,
+                    callbacks = noopCallbacks(),
+                    mapContent = { mod -> Box(mod) { Text("MapCanvasStub") } },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("4 cabs · 2 venues").assertIsDisplayed()
     }
 }

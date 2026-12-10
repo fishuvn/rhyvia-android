@@ -4,8 +4,10 @@ import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -239,7 +241,7 @@ private fun RhyviaNavigationFrame(
             }
         },
     ) {
-        Scaffold { innerPadding ->
+        Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
             content(Modifier.padding(innerPadding))
         }
     }
