@@ -1,5 +1,6 @@
 package app.rhyvia.android.core.auth
 
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.core.network.RhyviaEnvironment
 import com.google.common.truth.Truth.assertThat
 import io.ktor.client.HttpClient
@@ -12,6 +13,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -44,7 +47,7 @@ class SupabaseAuthTokenRefresherTest {
 
     private class InMemoryTestStorage : SessionStorage {
         var session: StoredAuthSession? = null
-        val pkceVerifiers = mutableMapOf<String, String>()
+        var pendingAttempt: PendingPkceAttempt? = null
         var cleared = false
 
         override suspend fun readSession(): StoredAuthSession? = session
@@ -57,14 +60,37 @@ class SupabaseAuthTokenRefresherTest {
             state: String,
             codeVerifier: String,
         ) {
-            pkceVerifiers[state] = codeVerifier
+            pendingAttempt = PendingPkceAttempt(state, codeVerifier, Long.MAX_VALUE)
         }
 
-        override suspend fun consumePendingPkceVerifier(state: String): String? = pkceVerifiers.remove(state)
+        override suspend fun savePendingPkceAttempt(attempt: PendingPkceAttempt) {
+            pendingAttempt = attempt
+        }
+
+        override suspend fun consumePendingPkceVerifier(state: String): String? =
+            consumePendingPkceAttempt(expectedState = state, nowEpochSec = 0L)
+
+        override suspend fun consumePendingPkceAttempt(
+            expectedState: String?,
+            nowEpochSec: Long,
+        ): String? {
+            val current = pendingAttempt ?: return null
+            return when {
+                current.isExpired(nowEpochSec) -> {
+                    pendingAttempt = null
+                    null
+                }
+                expectedState != null && (expectedState.isBlank() || current.state != expectedState) -> null
+                else -> {
+                    pendingAttempt = null
+                    current.codeVerifier
+                }
+            }
+        }
 
         override suspend fun clearAll() {
             session = null
-            pkceVerifiers.clear()
+            pendingAttempt = null
             cleared = true
         }
     }
@@ -72,6 +98,7 @@ class SupabaseAuthTokenRefresherTest {
     private fun buildCoordinator(
         storage: SessionStorage,
         refresher: SupabaseAuthTokenRefresher,
+        logoutTimeoutMs: Long = 5_000L,
         onWipe: () -> Unit = {},
         clockEpochSec: () -> Long = { 2_000L },
     ): AuthSessionCoordinator =
@@ -79,6 +106,9 @@ class SupabaseAuthTokenRefresherTest {
             storage = storage,
             refresher = refresher,
             codeExchanger = refresher,
+            environment = configuredEnv,
+            sessionRevoker = refresher,
+            logoutTimeoutMs = logoutTimeoutMs,
             cacheWiper =
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() = onWipe()
@@ -139,13 +169,19 @@ class SupabaseAuthTokenRefresherTest {
         }
 
     @Test
-    fun `returns null on HTTP 400 and 401 so coordinator signs out locally`() =
+    fun `clears credentials only on documented Supabase invalid-session error codes`() =
         runTest {
-            for (status in listOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized)) {
+            val cases =
+                listOf(
+                    HttpStatusCode.BadRequest to "refresh_token_not_found",
+                    HttpStatusCode.BadRequest to "refresh_token_already_used",
+                    HttpStatusCode.Unauthorized to "session_expired",
+                )
+            for ((status, code) in cases) {
                 val engine =
                     MockEngine {
                         respond(
-                            content = """{"error":"invalid_grant","error_description":"Invalid Refresh Token"}""",
+                            content = """{"error_code":"$code","msg":"Session invalid"}""",
                             status = status,
                             headers = jsonHeaders,
                         )
@@ -161,9 +197,117 @@ class SupabaseAuthTokenRefresherTest {
                 coordinator.restoreSession()
 
                 assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+                assertThat(coordinator.sessionNotice.value).isNotNull()
                 assertThat(storage.cleared).isTrue()
+                assertThat(storage.session).isNull()
                 assertThat(wiped).isTrue()
             }
+        }
+
+    @Test
+    fun `preserves stored credentials on generic 400 or 401 and 503 without reusing expired access token`() =
+        runTest {
+            val payloads =
+                listOf(
+                    HttpStatusCode.BadRequest to """{"error":"invalid_grant","error_description":"Ambiguous"}""",
+                    HttpStatusCode.Unauthorized to """{"message":"Gateway auth header issue"}""",
+                    HttpStatusCode.ServiceUnavailable to """{"message":"Upstream unavailable"}""",
+                )
+            for ((status, body) in payloads) {
+                val engine = MockEngine { respond(body, status, jsonHeaders) }
+                val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json)
+                val expired = StoredAuthSession("u-1", "expired-jwt", "still-valid-refresh", 100L)
+                val storage = InMemoryTestStorage().apply { session = expired }
+                var wiped = false
+                val coordinator = buildCoordinator(storage, refresher, onWipe = { wiped = true }) { 1_000L }
+
+                val ensured = coordinator.ensureValidSession()
+
+                assertThat(ensured).isNull()
+                assertThat(storage.cleared).isFalse()
+                assertThat(storage.session).isEqualTo(expired)
+                assertThat(wiped).isFalse()
+            }
+        }
+
+    @Test
+    fun `coalesces concurrent ensureValidSession refreshes into a single token request`() =
+        runTest {
+            var refreshCalls = 0
+            val release = CompletableDeferred<Unit>()
+            val engine =
+                MockEngine {
+                    refreshCalls += 1
+                    release.await()
+                    respond(ROTATED_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json) { 2_000L }
+            val storage =
+                InMemoryTestStorage().apply {
+                    session = StoredAuthSession(TEST_USER_ID, "expired-jwt", "old-refresh", 1_500L)
+                }
+            val coordinator = buildCoordinator(storage = storage, refresher = refresher) { 2_000L }
+
+            val jobs = List(5) { async { coordinator.ensureValidSession() } }
+            testScheduler.runCurrent()
+            release.complete(Unit)
+
+            val results = jobs.map { it.await() }
+            assertThat(refreshCalls).isEqualTo(1)
+            results.forEach { session ->
+                assertThat(session?.accessToken).isEqualTo("new-access-jwt")
+            }
+        }
+
+    @Test
+    fun `signOut invalidates locally before bounded scope=local logout and blocks late refresh restoration`() =
+        runTest {
+            var logoutScope: String? = null
+            var logoutAuthHeader: String? = null
+            var logoutApiKey: String? = null
+            val releaseRefresh = CompletableDeferred<Unit>()
+            val releaseLogout = CompletableDeferred<Unit>()
+            val engine =
+                MockEngine { request ->
+                    if (request.url.encodedPath == "/auth/v1/logout") {
+                        logoutScope = request.url.parameters["scope"]
+                        logoutAuthHeader = request.headers[HttpHeaders.Authorization]
+                        logoutApiKey = request.headers["apikey"]
+                        releaseLogout.await()
+                        respond("", HttpStatusCode.NoContent)
+                    } else {
+                        releaseRefresh.await()
+                        respond(ROTATED_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                    }
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json) { 2_000L }
+            val storage =
+                InMemoryTestStorage().apply {
+                    session = StoredAuthSession(TEST_USER_ID, "old-access", "old-refresh", 1_500L)
+                }
+            val coordinator =
+                buildCoordinator(storage = storage, refresher = refresher, logoutTimeoutMs = 2_000L) { 2_000L }
+
+            val lateRefresh = async { coordinator.ensureValidSession() }
+            testScheduler.runCurrent()
+
+            val signOutJob = launch { coordinator.signOut() }
+            testScheduler.runCurrent()
+
+            assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+            assertThat(storage.session).isNull()
+            assertThat(storage.cleared).isTrue()
+
+            releaseRefresh.complete(Unit)
+            assertThat(lateRefresh.await()).isNull()
+            assertThat(coordinator.state.value).isEqualTo(AuthState.Guest)
+            assertThat(storage.session).isNull()
+
+            releaseLogout.complete(Unit)
+            signOutJob.join()
+            assertThat(logoutScope).isEqualTo("local")
+            assertThat(logoutAuthHeader).isEqualTo("Bearer old-access")
+            assertThat(logoutApiKey).isEqualTo("public-anon-key-only")
         }
 
     @Test
@@ -219,6 +363,96 @@ class SupabaseAuthTokenRefresherTest {
             assertThat(bodyJson["auth_code"]?.jsonPrimitive?.content).isEqualTo("auth-code-1")
             assertThat(bodyJson["code_verifier"]?.jsonPrimitive?.content).isEqualTo(pair.codeVerifier)
             assertThat((coordinator.state.value as AuthState.Authenticated).session.userId).isEqualTo("user-pkce")
+        }
+
+    @Test
+    fun `accepts code-only callback on exact env and rejects wrong-env or blank state without consuming PKCE`() =
+        runTest {
+            var exchangeCalls = 0
+            val engine =
+                MockEngine {
+                    exchangeCalls += 1
+                    respond(PKCE_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json)
+            val storage = InMemoryTestStorage()
+            val coordinator = buildCoordinator(storage = storage, refresher = refresher) { 1_000L }
+
+            val authorizeUrl = coordinator.beginOAuthSignIn(OAuthProvider.DISCORD)
+            assertThat(authorizeUrl).contains("provider=discord")
+            assertThat(storage.pendingAttempt).isNotNull()
+
+            val wrongEnvUri = "rhyvia://auth/callback?code=code-only-1"
+            val wrongEnvOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(wrongEnvUri),
+                    rawCallbackUri = wrongEnvUri,
+                )
+            assertThat((wrongEnvOutcome as AuthCallbackOutcome.Failed).errorCode).isEqualTo("invalid_callback")
+            assertThat(storage.pendingAttempt).isNotNull()
+
+            val blankStateUri = "rhyvia-staging://auth/callback?code=code-only-1&state="
+            val blankStateOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(blankStateUri),
+                    rawCallbackUri = blankStateUri,
+                )
+            assertThat((blankStateOutcome as AuthCallbackOutcome.Failed).errorCode).isEqualTo("invalid_state")
+            assertThat(storage.pendingAttempt).isNotNull()
+            assertThat(exchangeCalls).isEqualTo(0)
+
+            val exactEnvUri = "rhyvia-staging://auth/callback?code=code-only-1"
+            val okOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(exactEnvUri),
+                    rawCallbackUri = exactEnvUri,
+                )
+            assertThat(okOutcome).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+            assertThat(exchangeCalls).isEqualTo(1)
+            assertThat(storage.pendingAttempt).isNull()
+        }
+
+    @Test
+    fun `rejects expired PKCE attempt and deduplicates duplicate callback delivery to at most one exchange`() =
+        runTest {
+            var nowEpochSec = 1_000L
+            var exchangeCalls = 0
+            val releaseExchange = CompletableDeferred<Unit>()
+            val engine =
+                MockEngine {
+                    exchangeCalls += 1
+                    releaseExchange.await()
+                    respond(PKCE_SESSION_JSON, HttpStatusCode.OK, jsonHeaders)
+                }
+            val refresher = SupabaseAuthTokenRefresher(HttpClient(engine), configuredEnv, json)
+            val storage = InMemoryTestStorage()
+            val coordinator = buildCoordinator(storage = storage, refresher = refresher) { nowEpochSec }
+
+            coordinator.beginOAuthSignIn(OAuthProvider.GOOGLE)
+            nowEpochSec = 1_601L
+            val expiredUri = "rhyvia-staging://auth/callback?code=expired-code"
+            val expiredOutcome =
+                coordinator.handleAuthCallback(
+                    result = AuthCallbackParser.parse(expiredUri),
+                    rawCallbackUri = expiredUri,
+                )
+            assertThat((expiredOutcome as AuthCallbackOutcome.Failed).errorCode).isEqualTo("invalid_state")
+            assertThat(exchangeCalls).isEqualTo(0)
+
+            coordinator.beginOAuthSignIn(OAuthProvider.GOOGLE)
+            val duplicateUri = "rhyvia-staging://auth/callback?code=single-use-code"
+            val parsed = AuthCallbackParser.parse(duplicateUri)
+            val first = async { coordinator.handleAuthCallback(result = parsed, rawCallbackUri = duplicateUri) }
+            val second = async { coordinator.handleAuthCallback(result = parsed, rawCallbackUri = duplicateUri) }
+            testScheduler.runCurrent()
+            releaseExchange.complete(Unit)
+
+            assertThat(first.await()).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+            assertThat(second.await()).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+
+            val third = coordinator.handleAuthCallback(result = parsed, rawCallbackUri = duplicateUri)
+            assertThat(third).isEqualTo(AuthCallbackOutcome.SignedIn("user-pkce"))
+            assertThat(exchangeCalls).isEqualTo(1)
         }
 
     @Test

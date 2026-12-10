@@ -87,6 +87,7 @@ data class SongsBrowserCallbacks(
     val onSelectSong: (Song) -> Unit,
     val onClearSelectedSong: () -> Unit,
     val onSelectChart: (SongChart?) -> Unit,
+    val onBrowseGames: () -> Unit = {},
 )
 
 data class CatalogUiState(

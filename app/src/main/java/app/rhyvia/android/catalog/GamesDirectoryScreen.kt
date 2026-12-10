@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -44,12 +45,13 @@ fun GamesDirectoryScreen(
     state: GamesLoadState,
     callbacks: GamesDirectoryCallbacks,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        GamesDirectoryHeader(onRefresh = callbacks.onRefresh)
+        GamesDirectoryHeader(onRefresh = callbacks.onRefresh, onBack = onBack)
         GamesSearchField(
             searchQuery = searchQuery,
             onSearchQueryChange = callbacks.onSearchQueryChange,
@@ -62,16 +64,33 @@ fun GamesDirectoryScreen(
 }
 
 @Composable
-private fun GamesDirectoryHeader(onRefresh: () -> Unit) {
+private fun GamesDirectoryHeader(
+    onRefresh: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = "Games Directory",
-            style = MaterialTheme.typography.headlineMedium,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.semantics { contentDescription = "Back to songs" },
+                ) {
+                    Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null)
+                }
+            }
+            Text(
+                text = "Browse Games",
+                style = MaterialTheme.typography.headlineMedium,
+            )
+        }
         IconButton(
             onClick = onRefresh,
             modifier = Modifier.semantics { contentDescription = "Refresh games directory" },

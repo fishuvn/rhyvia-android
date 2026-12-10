@@ -16,6 +16,15 @@ data class StoredAuthSession(
     ): Boolean = nowEpochSec + skewSeconds >= expiresAtEpochSec
 }
 
+@Serializable
+data class PendingPkceAttempt(
+    val state: String,
+    val codeVerifier: String,
+    val expiresAtEpochSec: Long,
+) {
+    fun isExpired(nowEpochSec: Long): Boolean = nowEpochSec >= expiresAtEpochSec
+}
+
 interface SessionStorage {
     suspend fun readSession(): StoredAuthSession?
 
@@ -27,6 +36,20 @@ interface SessionStorage {
     )
 
     suspend fun consumePendingPkceVerifier(state: String): String?
+
+    suspend fun savePendingPkceAttempt(attempt: PendingPkceAttempt) {
+        savePendingPkceVerifier(attempt.state, attempt.codeVerifier)
+    }
+
+    suspend fun consumePendingPkceAttempt(
+        expectedState: String?,
+        nowEpochSec: Long,
+    ): String? =
+        if (expectedState.isNullOrBlank()) {
+            null
+        } else {
+            consumePendingPkceVerifier(expectedState)
+        }
 
     suspend fun clearAll()
 }

@@ -2,7 +2,6 @@ package app.rhyvia.android.core.network
 
 import app.rhyvia.android.core.model.AppError
 import app.rhyvia.android.core.model.CanonicalErrorCode
-import app.rhyvia.android.core.model.MediaApiErrorEnvelope
 import app.rhyvia.android.core.model.MediaCompleteUploadRequest
 import app.rhyvia.android.core.model.MediaCompleteUploadResponse
 import app.rhyvia.android.core.model.MediaDeleteResponse
@@ -351,16 +350,21 @@ class MediaApiClient(
         fallbackLabel: String,
         retryAfterSeconds: Int?,
     ): AppError {
-        val envelope = runCatching { json.decodeFromString(MediaApiErrorEnvelope.serializer(), rawBody) }.getOrNull()
-        val mappedCode = parseCanonicalCode(envelope?.code)
-        val serverMessage =
-            envelope?.error?.trim()?.takeIf { it.isNotEmpty() }
-                ?: envelope?.message?.trim()?.takeIf { it.isNotEmpty() }
+        val parsed = NextApiErrorParser.parse(rawBody, json)
+        val rawCode = parsed?.code?.uppercase()
+        val mappedCode = parseCanonicalCode(rawCode)
+        val serverMessage = parsed?.message
         if (mappedCode != null) {
+            val defaultRetryable =
+                when (rawCode) {
+                    "UNCONFIGURED", "PRODUCTION_BUCKET_COLLISION", "STORAGE_ROUTE_MISMATCH" -> false
+                    "MAINTENANCE_MODE" -> true
+                    else -> defaultRetryableForCode(mappedCode)
+                }
             return AppError(
                 code = mappedCode,
                 message = serverMessage ?: "Media request failed ($fallbackLabel).",
-                retryable = envelope?.retryable ?: defaultRetryableForCode(mappedCode),
+                retryable = parsed?.retryable ?: defaultRetryable,
                 retryAfterSeconds = if (mappedCode == CanonicalErrorCode.RATE_LIMITED) retryAfterSeconds else null,
             )
         }
@@ -416,10 +420,11 @@ class MediaApiClient(
             "FORBIDDEN" -> CanonicalErrorCode.FORBIDDEN
             "VALIDATION_ERROR" -> CanonicalErrorCode.VALIDATION_ERROR
             "NOT_FOUND" -> CanonicalErrorCode.NOT_FOUND
-            "CONFLICT" -> CanonicalErrorCode.CONFLICT
+            "CONFLICT", "STORAGE_ROUTE_MISMATCH" -> CanonicalErrorCode.CONFLICT
             "RATE_LIMITED" -> CanonicalErrorCode.RATE_LIMITED
             "UPLOAD_EXPIRED" -> CanonicalErrorCode.UPLOAD_EXPIRED
-            "UNCONFIGURED", "UNAVAILABLE" -> CanonicalErrorCode.UNAVAILABLE
+            "UNCONFIGURED", "PRODUCTION_BUCKET_COLLISION", "MAINTENANCE_MODE", "UNAVAILABLE" ->
+                CanonicalErrorCode.UNAVAILABLE
             "INTERNAL_ERROR" -> CanonicalErrorCode.INTERNAL_ERROR
             else -> null
         }

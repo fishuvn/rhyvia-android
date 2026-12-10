@@ -70,6 +70,7 @@ object AppConfigModule {
     fun provideAuthSessionCoordinator(
         sessionStorage: SessionStorage,
         authTokenRefresher: SupabaseAuthTokenRefresher,
+        environment: RhyviaEnvironment,
         cacheDao: CacheDao,
         mediaImageCache: MediaImageCache,
     ): AuthSessionCoordinator =
@@ -77,6 +78,8 @@ object AppConfigModule {
             storage = sessionStorage,
             refresher = authTokenRefresher,
             codeExchanger = authTokenRefresher,
+            environment = environment,
+            sessionRevoker = authTokenRefresher,
             cacheWiper =
                 object : LocalCacheWiper {
                     override suspend fun wipeAccountScopedCaches() {

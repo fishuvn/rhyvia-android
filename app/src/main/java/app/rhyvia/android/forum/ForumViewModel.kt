@@ -39,34 +39,34 @@ class ForumViewModel
         }
 
         fun refreshThreads() {
-            viewModelScope.launch { controller.loadThreads(currentSession()) }
+            viewModelScope.launch { controller.loadThreads(validSession()) }
         }
 
         fun selectCategory(categoryId: String?) {
-            viewModelScope.launch { controller.loadThreads(currentSession(), categoryId = categoryId) }
+            viewModelScope.launch { controller.loadThreads(validSession(), categoryId = categoryId) }
         }
 
         fun updateSearchQuery(query: String) {
-            viewModelScope.launch { controller.loadThreads(currentSession(), searchQuery = query) }
+            viewModelScope.launch { controller.loadThreads(validSession(), searchQuery = query) }
         }
 
         fun selectSort(sort: ForumSortOption) {
-            viewModelScope.launch { controller.loadThreads(currentSession(), sort = sort) }
+            viewModelScope.launch { controller.loadThreads(validSession(), sort = sort) }
         }
 
         fun loadMoreThreads() {
-            viewModelScope.launch { controller.loadMoreThreads(currentSession()) }
+            viewModelScope.launch { controller.loadMoreThreads(validSession()) }
         }
 
         fun openThread(
             threadId: String,
             targetPostId: String? = null,
         ) {
-            viewModelScope.launch { controller.openThread(threadId, targetPostId, currentSession()) }
+            viewModelScope.launch { controller.openThread(threadId, targetPostId, validSession()) }
         }
 
         fun loadMorePosts() {
-            viewModelScope.launch { controller.loadMorePosts(currentSession()) }
+            viewModelScope.launch { controller.loadMorePosts(validSession()) }
         }
 
         fun closeThreadDetail() {
@@ -86,7 +86,7 @@ class ForumViewModel
         }
 
         fun submitThread() {
-            viewModelScope.launch { controller.submitThread(currentSession()) }
+            viewModelScope.launch { controller.submitThread(validSession()) }
         }
 
         fun updateReplyDraft(transform: (ForumReplyDraft) -> ForumReplyDraft) {
@@ -94,8 +94,10 @@ class ForumViewModel
         }
 
         fun submitReply() {
-            viewModelScope.launch { controller.submitReply(currentSession()) }
+            viewModelScope.launch { controller.submitReply(validSession()) }
         }
+
+        private suspend fun validSession(): StoredAuthSession? = authCoordinator.ensureValidSession()
 
         private fun currentSession(): StoredAuthSession? =
             (authCoordinator.state.value as? AuthState.Authenticated)?.session

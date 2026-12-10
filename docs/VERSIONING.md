@@ -17,4 +17,4 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `dev` | `app.rhyvia.android.debug` | `http://10.0.2.2:3000` | `rhyvia-dev` | `rhyvia-staging.vercel.app` |
 | `staging` | `app.rhyvia.android.staging` | `https://rhyvia-staging.vercel.app` | `rhyvia-staging` | `rhyvia-staging.vercel.app` |
-| `prod` | `app.rhyvia.android` | `https://rhyvia.app` | `rhyvia` | `rhyvia.app` |
+| `prod` | `app.rhyvia.android` | `https://rhyvia.fishu.io.vn` | `rhyvia` | `rhyvia.fishu.io.vn` |

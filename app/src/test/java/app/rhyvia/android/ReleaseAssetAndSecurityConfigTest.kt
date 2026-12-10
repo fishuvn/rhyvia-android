@@ -33,6 +33,7 @@ class ReleaseAssetAndSecurityConfigTest {
         assertThat(manifest).contains("android:icon=\"@mipmap/ic_launcher\"")
         assertThat(manifest).contains("android:roundIcon=\"@mipmap/ic_launcher_round\"")
         assertThat(manifest).contains("android:pathPrefix=\"/profile\"")
+        assertThat(manifest).contains("android:pathPrefix=\"/map\"")
         assertThat(manifest).contains("android:pathPrefix=\"/venues/\"")
         assertThat(manifest).contains("android:pathPrefix=\"/songs\"")
         assertThat(manifest).contains("android:pathPrefix=\"/forum/\"")
@@ -51,6 +52,14 @@ class ReleaseAssetAndSecurityConfigTest {
             val file = resolveAppFile(path)
             assertThat(file.readText()).contains("xmlns:android=\"http://schemas.android.com/apk/res/android\"")
         }
+
+        assertThat(manifest).contains("android:theme=\"@style/Theme.Rhyvia\"")
+        val lightTheme = resolveAppFile("src/main/res/values/themes.xml").readText()
+        assertThat(lightTheme).contains("Theme.Material.Light.NoActionBar")
+        assertThat(lightTheme).contains("<item name=\"android:windowNoTitle\">true</item>")
+        val nightTheme = resolveAppFile("src/main/res/values-night/themes.xml").readText()
+        assertThat(nightTheme).contains("Theme.Material.NoActionBar")
+        assertThat(nightTheme).contains("<item name=\"android:windowNoTitle\">true</item>")
     }
 
     @Test

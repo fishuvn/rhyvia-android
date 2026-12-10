@@ -2,7 +2,8 @@ package app.rhyvia.android.contributions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.rhyvia.android.core.auth.SessionStorage
+import app.rhyvia.android.core.auth.AuthSessionCoordinator
+import app.rhyvia.android.core.auth.AuthState
 import app.rhyvia.android.core.model.ProblemReportDraft
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.network.ContributionRemoteDataSource
@@ -16,14 +17,22 @@ class VenueContributionsViewModel
     @Inject
     constructor(
         remote: ContributionRemoteDataSource,
-        private val sessionStorage: SessionStorage,
+        private val authCoordinator: AuthSessionCoordinator,
     ) : ViewModel() {
         val controller = VenueContributionsController(remote = remote)
         val uiState: StateFlow<VenueContributionsUiState> = controller.state
 
+        init {
+            viewModelScope.launch {
+                authCoordinator.state.collect { authState ->
+                    controller.syncSession((authState as? AuthState.Authenticated)?.session)
+                }
+            }
+        }
+
         fun confirmCabinetWorking(cabinetId: String) {
             viewModelScope.launch {
-                controller.confirmCabinetWorking(sessionStorage.readSession(), cabinetId)
+                controller.confirmCabinetWorking(authCoordinator.ensureValidSession(), cabinetId)
             }
         }
 
@@ -40,7 +49,7 @@ class VenueContributionsViewModel
 
         fun submitProblemReport() {
             viewModelScope.launch {
-                controller.submitProblemReport(sessionStorage.readSession())
+                controller.submitProblemReport(authCoordinator.ensureValidSession())
             }
         }
 
@@ -54,13 +63,13 @@ class VenueContributionsViewModel
 
         fun submitVenueChange() {
             viewModelScope.launch {
-                controller.submitVenueChangeRequest(sessionStorage.readSession())
+                controller.submitVenueChangeRequest(authCoordinator.ensureValidSession())
             }
         }
 
         fun loadHistory() {
             viewModelScope.launch {
-                controller.loadContributionHistory(sessionStorage.readSession())
+                controller.loadContributionHistory(authCoordinator.ensureValidSession())
             }
         }
     }

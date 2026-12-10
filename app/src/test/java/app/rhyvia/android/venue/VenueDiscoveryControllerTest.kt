@@ -355,4 +355,60 @@ class VenueDiscoveryControllerTest {
             advanceUntilIdle()
             assertThat(controller.uiState.value.isUnconfigured).isTrue()
         }
+
+    @Test
+    fun `Hanoi staging viewport produces 2 venues and 4 cabinets`() =
+        runTest {
+            val hanoiVenues =
+                listOf(
+                    VenueSummary(
+                        id = "47958d6e-a002-419a-96ff-b2ba33fe7106",
+                        slug = "dream-games-long-bi-n",
+                        name = "Dream Games Long Biên",
+                        address = "27 Đ. Cổ Linh, Long Biên, Hà Nội, Vietnam",
+                        city = "Hà Nội",
+                        countryCode = "VN",
+                        lat = 21.0267875,
+                        lng = 105.9004656,
+                        status = VenueStatus.ACTIVE,
+                        isVerified = true,
+                        totalCabinetCount = 3,
+                        inventoryStatus = InventoryStatus.CONFIRMED,
+                        games =
+                            listOf(
+                                VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 2, 2),
+                                VenueGameAggregate("chunithm", "CHUNITHM", "CHUNI", "#F59E0B", 1, 1),
+                            ),
+                    ),
+                    VenueSummary(
+                        id = "16dcc134-4571-49f6-90ef-e007d0f9b09d",
+                        slug = "timezone-long-bien",
+                        name = "Timezone Long Bien",
+                        address = "AEON Mall Long Biên, Hanoi, Hà Nội, Vietnam",
+                        city = "Hanoi",
+                        countryCode = "VN",
+                        lat = 21.0271231,
+                        lng = 105.8999586,
+                        status = VenueStatus.ACTIVE,
+                        isVerified = true,
+                        totalCabinetCount = 1,
+                        inventoryStatus = InventoryStatus.CONFIRMED,
+                        games = listOf(VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 1, 1)),
+                    ),
+                )
+            val repo = FakeVenueRepository()
+            repo.boundsHandler = {
+                VenueListLoadResult.Live(hanoiVenues, totalInBounds = 2, truncated = false, 1_000L, 30)
+            }
+            val controller =
+                VenueDiscoveryController(repo, FakeOneShotLocationProvider(), this, viewportDebounceMs = 0L)
+
+            val hanoiBounds = ViewportBounds(minLat = 20.90, minLng = 105.70, maxLat = 21.15, maxLng = 105.95)
+            controller.onViewportChanged(MapViewportSnapshot(hanoiBounds, zoom = 11.5, userInitiated = false))
+            advanceUntilIdle()
+
+            assertThat(controller.uiState.value.clusterOutput.totalVenues).isEqualTo(2)
+            assertThat(controller.uiState.value.clusterOutput.totalCabinets).isEqualTo(4)
+            assertThat(controller.uiState.value.qualifyingVenues).hasSize(2)
+        }
 }

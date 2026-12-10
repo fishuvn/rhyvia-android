@@ -122,7 +122,8 @@ class ForumApiClient(
             val text = response.bodyAsText()
             if (response.status.value in 200..299) {
                 val rows = json.decodeFromString<List<ForumThreadRowDto>>(text)
-                ApiOutcome.Success(rows.map { it.toDomain() })
+                val profiles = fetchPublicProfiles(rows.mapNotNull { it.authorId }, accessToken)
+                ApiOutcome.Success(rows.map { it.toDomain(profiles) })
             } else {
                 ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "forum threads"))
             }
@@ -147,7 +148,8 @@ class ForumApiClient(
             if (response.status.value in 200..299) {
                 val row = json.decodeFromString<List<ForumThreadRowDto>>(text).firstOrNull()
                 if (row != null) {
-                    ApiOutcome.Success(row.toDomain())
+                    val profiles = fetchPublicProfiles(listOfNotNull(row.authorId), accessToken)
+                    ApiOutcome.Success(row.toDomain(profiles))
                 } else {
                     ApiOutcome.Failure(
                         AppError(
@@ -184,7 +186,8 @@ class ForumApiClient(
             val text = response.bodyAsText()
             if (response.status.value in 200..299) {
                 val rows = json.decodeFromString<List<ForumPostRowDto>>(text)
-                ApiOutcome.Success(rows.map { it.toDomain() })
+                val profiles = fetchPublicProfiles(rows.mapNotNull { it.authorId }, accessToken)
+                ApiOutcome.Success(rows.map { it.toDomain(profiles) })
             } else {
                 ApiOutcome.Failure(SupabaseErrorMapper.mapError(response.status.value, text, "forum replies"))
             }
@@ -221,7 +224,8 @@ class ForumApiClient(
             if (response.status.value in 200..299) {
                 val created = json.decodeFromString<List<ForumThreadRowDto>>(text).firstOrNull()
                 if (created != null) {
-                    ApiOutcome.Success(created.toDomain())
+                    val profiles = fetchPublicProfiles(listOfNotNull(created.authorId), accessToken)
+                    ApiOutcome.Success(created.toDomain(profiles))
                 } else {
                     ApiOutcome.Failure(
                         AppError(CanonicalErrorCode.INTERNAL_ERROR, "Empty response creating thread.", true),
@@ -261,7 +265,8 @@ class ForumApiClient(
             if (response.status.value in 200..299) {
                 val created = json.decodeFromString<List<ForumPostRowDto>>(text).firstOrNull()
                 if (created != null) {
-                    ApiOutcome.Success(created.toDomain())
+                    val profiles = fetchPublicProfiles(listOfNotNull(created.authorId), accessToken)
+                    ApiOutcome.Success(created.toDomain(profiles))
                 } else {
                     ApiOutcome.Failure(
                         AppError(CanonicalErrorCode.INTERNAL_ERROR, "Empty response posting reply.", true),
@@ -272,6 +277,57 @@ class ForumApiClient(
             }
         }
     }
+
+    private suspend fun fetchPublicProfiles(
+        authorIds: List<String>,
+        accessToken: String?,
+    ): PublicProfileLookupResult {
+        val uniqueIds =
+            authorIds
+                .asSequence()
+                .map { it.trim().lowercase() }
+                .filter { UuidValidator.isValid(it) }
+                .distinct()
+                .toList()
+        if (uniqueIds.isEmpty()) {
+            return PublicProfileLookupResult(profilesById = emptyMap(), succeeded = true)
+        }
+        val resolved = LinkedHashMap<String, ForumAuthorSummary>(uniqueIds.size)
+        var allChunksSucceeded = true
+        for (chunk in uniqueIds.chunked(PUBLIC_PROFILE_BATCH_LIMIT)) {
+            val chunkRows = fetchPublicProfileChunk(chunk, accessToken)
+            if (chunkRows == null) {
+                allChunksSucceeded = false
+            } else {
+                for (row in chunkRows) {
+                    resolved[row.id.lowercase()] = row.toAuthorSummary()
+                }
+            }
+        }
+        return PublicProfileLookupResult(profilesById = resolved, succeeded = allChunksSucceeded)
+    }
+
+    private suspend fun fetchPublicProfileChunk(
+        userIds: List<String>,
+        accessToken: String?,
+    ): List<PublicProfileRowDto>? =
+        try {
+            val response =
+                httpClient.post(environment.supabaseRpcUrl(PUBLIC_PROFILES_RPC)) {
+                    applyOptionalAuthHeaders(accessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody(json.encodeToString(PublicProfilesRpcPayload(userIds = userIds)))
+                }
+            if (response.status.value in 200..299) {
+                json.decodeFromString<List<PublicProfileRowDto>>(response.bodyAsText())
+            } else {
+                null
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
 
     private fun validateWritePreflight(
         validationError: String?,
@@ -329,15 +385,63 @@ class ForumApiClient(
         }
 
     companion object {
+        private const val PUBLIC_PROFILES_RPC = "get_public_profiles"
+        private const val PUBLIC_PROFILE_BATCH_LIMIT = 100
         private const val THREAD_SELECT =
             "id,category_id,venue_id,game_id,author_id,title,body,is_pinned,is_locked,is_hidden," +
                 "reply_count,last_activity_at,created_at,updated_at," +
-                "profiles!forum_threads_author_id_fkey(id,username,display_name,role)," +
                 "forum_categories(id,slug,name)"
         private const val POST_SELECT =
-            "id,thread_id,parent_id,author_id,body,is_hidden,created_at,updated_at," +
-                "profiles!forum_posts_author_id_fkey(id,username,display_name,role)"
+            "id,thread_id,parent_id,author_id,body,is_hidden,created_at,updated_at"
     }
+}
+
+private data class PublicProfileLookupResult(
+    val profilesById: Map<String, ForumAuthorSummary>,
+    val succeeded: Boolean,
+) {
+    fun resolveAuthor(
+        authorId: String?,
+        embedded: ForumAuthorSummary?,
+    ): ForumAuthorSummary {
+        val normalizedId = authorId?.trim()?.lowercase()
+        val resolved =
+            when {
+                normalizedId.isNullOrEmpty() -> embedded ?: ForumAuthorSummary.DELETED
+                profilesById.containsKey(normalizedId) -> profilesById.getValue(normalizedId)
+                embedded != null -> embedded
+                succeeded -> ForumAuthorSummary.DELETED
+                else ->
+                    ForumAuthorSummary(
+                        id = authorId,
+                        username = "member",
+                        displayName = "Community Member",
+                        role = "user",
+                    )
+            }
+        return resolved
+    }
+}
+
+@Serializable
+private data class PublicProfilesRpcPayload(
+    @SerialName("p_user_ids") val userIds: List<String>,
+)
+
+@Serializable
+private data class PublicProfileRowDto(
+    val id: String,
+    val username: String,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+) {
+    fun toAuthorSummary(): ForumAuthorSummary =
+        ForumAuthorSummary(
+            id = id,
+            username = username,
+            displayName = displayName,
+            role = "user",
+        )
 }
 
 @Serializable
@@ -366,7 +470,7 @@ private data class ForumThreadRowDto(
     val profiles: ForumAuthorSummary? = null,
     @SerialName("forum_categories") val category: ForumCategoryRefDto? = null,
 ) {
-    fun toDomain(): ForumThreadSummary =
+    fun toDomain(lookup: PublicProfileLookupResult): ForumThreadSummary =
         ForumThreadSummary(
             id = id,
             categoryId = categoryId,
@@ -382,7 +486,7 @@ private data class ForumThreadRowDto(
             lastActivityAt = lastActivityAt,
             createdAt = createdAt,
             updatedAt = updatedAt,
-            author = profiles ?: ForumAuthorSummary.DELETED,
+            author = lookup.resolveAuthor(authorId, profiles),
             categoryName = category?.name,
         )
 }
@@ -399,7 +503,7 @@ private data class ForumPostRowDto(
     @SerialName("updated_at") val updatedAt: String? = null,
     val profiles: ForumAuthorSummary? = null,
 ) {
-    fun toDomain(): ForumPostItem =
+    fun toDomain(lookup: PublicProfileLookupResult): ForumPostItem =
         ForumPostItem(
             id = id,
             threadId = threadId,
@@ -409,7 +513,7 @@ private data class ForumPostRowDto(
             isHidden = isHidden,
             createdAt = createdAt,
             updatedAt = updatedAt,
-            author = profiles ?: ForumAuthorSummary.DELETED,
+            author = lookup.resolveAuthor(authorId, profiles),
         )
 }
 

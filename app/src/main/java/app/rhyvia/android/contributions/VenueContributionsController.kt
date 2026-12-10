@@ -71,15 +71,20 @@ class VenueContributionsController(
 ) {
     private val _state = MutableStateFlow(VenueContributionsUiState())
     val state: StateFlow<VenueContributionsUiState> = _state.asStateFlow()
+    private var sessionGeneration: Long = 0L
 
     fun syncSession(session: StoredAuthSession?) {
         val nextUid = session?.takeIf { !it.isExpired(clockEpochSec()) }?.userId
         val prevUid = _state.value.activeUserId
         when {
-            prevUid != null && nextUid != prevUid ->
+            prevUid != null && nextUid != prevUid -> {
+                sessionGeneration += 1L
                 _state.value = VenueContributionsUiState(activeUserId = nextUid)
-            prevUid == null && nextUid != null ->
+            }
+            prevUid == null && nextUid != null -> {
+                sessionGeneration += 1L
                 _state.update { it.copy(activeUserId = nextUid) }
+            }
         }
     }
 
@@ -263,9 +268,11 @@ class VenueContributionsController(
             _state.update { it.copy(isLoadingHistory = false, historyError = err) }
             return
         }
+        val generation = sessionGeneration
         _state.update { it.copy(isLoadingHistory = true, historyError = null) }
         val reportsRes = remote.fetchMyProblemReports(valid.accessToken, valid.userId)
         val changesRes = remote.fetchMyVenueChangeRequests(valid.accessToken, valid.userId)
+        if (sessionGeneration != generation) return
         val reports = (reportsRes as? ApiOutcome.Success)?.data ?: _state.value.myProblemReports
         val changes = (changesRes as? ApiOutcome.Success)?.data ?: _state.value.myVenueChangeRequests
         val firstError = (reportsRes as? ApiOutcome.Failure)?.error ?: (changesRes as? ApiOutcome.Failure)?.error

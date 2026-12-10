@@ -702,14 +702,27 @@ fun VenueListPanel(
                     actionLabel = null,
                     onAction = null,
                 )
-            state.isLoading && !state.hasLoadedOnce ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(20.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    Text("Loading nearby arcades...")
+            state.isLoading && state.qualifyingVenues.isEmpty() ->
+                Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Loading venues in this area...",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Fetching arcades and cabinet counts.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             state.qualifyingVenues.isEmpty() ->
                 VenueEmptyListState(
@@ -743,24 +756,35 @@ private fun VenueEmptyListState(
 ) {
     if (state.error != null) {
         EmptyStateCard(
-            title = "Unable to load venues",
+            title = "Couldn't load venues",
             body = state.error.message,
             actionLabel = "Retry",
             onAction = callbacks.onRefresh,
+            secondaryLabel = "Show map",
+            onSecondaryAction = { callbacks.onSetViewMode(DiscoveryViewMode.MAP) },
         )
         return
     }
     val title =
         when {
             activeGameNames.isNotEmpty() -> "No venues matching ${activeGameNames.joinToString(", ")}"
+            state.hasActiveFilters -> "No matching venues in this area"
             state.searchMode == DiscoverySearchMode.NEARBY -> "No nearby venues found"
-            else -> "No venues in this area yet"
+            else -> "No venues in this area"
+        }
+    val body =
+        if (state.hasActiveFilters) {
+            "Active filters are hiding venues here. Clear filters or pan the map to another area."
+        } else {
+            "Pan or zoom out on the map to explore another city, or search this area again."
         }
     EmptyStateCard(
         title = title,
-        body = "Try panning the map or clearing active game and cabinet filters.",
-        actionLabel = if (state.hasActiveFilters) "Clear filters" else null,
-        onAction = if (state.hasActiveFilters) callbacks.onClearFilters else null,
+        body = body,
+        actionLabel = if (state.hasActiveFilters) "Clear filters" else "Search this area",
+        onAction = if (state.hasActiveFilters) callbacks.onClearFilters else callbacks.onSearchThisArea,
+        secondaryLabel = "Show map",
+        onSecondaryAction = { callbacks.onSetViewMode(DiscoveryViewMode.MAP) },
     )
 }
 
@@ -863,12 +887,15 @@ private fun VenueListRowActions(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun EmptyStateCard(
     title: String,
     body: String,
     actionLabel: String?,
     onAction: (() -> Unit)?,
+    secondaryLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
     Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         Column(
@@ -881,9 +908,20 @@ private fun EmptyStateCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (actionLabel != null && onAction != null) {
-                Button(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(actionLabel)
+            val hasPrimary = actionLabel != null && onAction != null
+            val hasSecondary = secondaryLabel != null && onSecondaryAction != null
+            if (hasPrimary || hasSecondary) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (actionLabel != null && onAction != null) {
+                        Button(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(actionLabel)
+                        }
+                    }
+                    if (secondaryLabel != null && onSecondaryAction != null) {
+                        OutlinedButton(onClick = onSecondaryAction, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(secondaryLabel)
+                        }
+                    }
                 }
             }
         }
