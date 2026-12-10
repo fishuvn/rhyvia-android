@@ -229,45 +229,47 @@ class VenueDiscoveryScreenTest {
         assertThat(retried).isTrue()
     }
 
+    private fun hanoiStagingVenues(): List<VenueSummary> =
+        listOf(
+            VenueSummary(
+                id = "47958d6e-a002-419a-96ff-b2ba33fe7106",
+                slug = "dream-games-long-bi-n",
+                name = "Dream Games Long Biên",
+                address = "27 Đ. Cổ Linh, Long Biên, Hà Nội, Vietnam",
+                city = "Hà Nội",
+                countryCode = "VN",
+                lat = 21.0267875,
+                lng = 105.9004656,
+                status = VenueStatus.ACTIVE,
+                isVerified = true,
+                totalCabinetCount = 3,
+                inventoryStatus = InventoryStatus.CONFIRMED,
+                games =
+                    listOf(
+                        VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 2, 2),
+                        VenueGameAggregate("chunithm", "CHUNITHM", "CHUNI", "#F59E0B", 1, 1),
+                    ),
+            ),
+            VenueSummary(
+                id = "16dcc134-4571-49f6-90ef-e007d0f9b09d",
+                slug = "timezone-long-bien",
+                name = "Timezone Long Bien",
+                address = "AEON Mall Long Biên, Hanoi, Hà Nội, Vietnam",
+                city = "Hanoi",
+                countryCode = "VN",
+                lat = 21.0271231,
+                lng = 105.8999586,
+                status = VenueStatus.ACTIVE,
+                isVerified = true,
+                totalCabinetCount = 1,
+                inventoryStatus = InventoryStatus.CONFIRMED,
+                games = listOf(VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 1, 1)),
+            ),
+        )
+
     @Test
     fun `renders Hanoi staging viewport totals of 2 venues and 4 cabinets`() {
-        val hanoiVenues =
-            listOf(
-                VenueSummary(
-                    id = "47958d6e-a002-419a-96ff-b2ba33fe7106",
-                    slug = "dream-games-long-bi-n",
-                    name = "Dream Games Long Biên",
-                    address = "27 Đ. Cổ Linh, Long Biên, Hà Nội, Vietnam",
-                    city = "Hà Nội",
-                    countryCode = "VN",
-                    lat = 21.0267875,
-                    lng = 105.9004656,
-                    status = VenueStatus.ACTIVE,
-                    isVerified = true,
-                    totalCabinetCount = 3,
-                    inventoryStatus = InventoryStatus.CONFIRMED,
-                    games =
-                        listOf(
-                            VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 2, 2),
-                            VenueGameAggregate("chunithm", "CHUNITHM", "CHUNI", "#F59E0B", 1, 1),
-                        ),
-                ),
-                VenueSummary(
-                    id = "16dcc134-4571-49f6-90ef-e007d0f9b09d",
-                    slug = "timezone-long-bien",
-                    name = "Timezone Long Bien",
-                    address = "AEON Mall Long Biên, Hanoi, Hà Nội, Vietnam",
-                    city = "Hanoi",
-                    countryCode = "VN",
-                    lat = 21.0271231,
-                    lng = 105.8999586,
-                    status = VenueStatus.ACTIVE,
-                    isVerified = true,
-                    totalCabinetCount = 1,
-                    inventoryStatus = InventoryStatus.CONFIRMED,
-                    games = listOf(VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 1, 1)),
-                ),
-            )
+        val hanoiVenues = hanoiStagingVenues()
         val output =
             CabinetClusterEngine.clusterVenues(
                 ClusterInput(venues = hanoiVenues, zoom = 12.0, totalInBounds = 2, truncated = false),

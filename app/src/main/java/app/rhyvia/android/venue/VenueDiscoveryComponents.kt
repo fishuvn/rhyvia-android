@@ -908,7 +908,9 @@ private fun EmptyStateCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if ((actionLabel != null && onAction != null) || (secondaryLabel != null && onSecondaryAction != null)) {
+            val hasPrimary = actionLabel != null && onAction != null
+            val hasSecondary = secondaryLabel != null && onSecondaryAction != null
+            if (hasPrimary || hasSecondary) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (actionLabel != null && onAction != null) {
                         Button(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {

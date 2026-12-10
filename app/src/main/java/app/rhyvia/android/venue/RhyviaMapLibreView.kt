@@ -55,7 +55,7 @@ private const val DEFAULT_LNG = 105.8542
 private const val CAMERA_BOUNDS_PADDING_PX = 96
 private val MARKER_TEXT_FONTS = arrayOf("Noto Sans Regular")
 
-@Suppress("LongParameterList")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 fun RhyviaMapLibreView(
     markers: List<ClusterMarker>,
