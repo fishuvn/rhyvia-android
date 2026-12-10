@@ -33,6 +33,7 @@ import app.rhyvia.android.contributions.VenueChangeRequestDialog
 import app.rhyvia.android.contributions.VenueContributionsViewModel
 import app.rhyvia.android.core.auth.AuthCallbackOutcome
 import app.rhyvia.android.core.auth.AuthCallbackResult
+import app.rhyvia.android.core.auth.AuthState
 import app.rhyvia.android.core.model.AbuseReportDraft
 import app.rhyvia.android.core.model.Game
 import app.rhyvia.android.core.model.MapStylesConfig
@@ -99,6 +100,7 @@ private data class ShellRoutingState(
     val pendingVenueSlug: String?,
     val pendingProfileTab: ProfileHubTab?,
     val authCallbackOutcome: AuthCallbackOutcome,
+    val isAuthenticated: Boolean = false,
     val isAuthConfigured: Boolean = false,
     val mapStyles: MapStylesConfig? = null,
 )
@@ -137,6 +139,7 @@ fun RhyviaAdaptiveShell(
     var selected by rememberSaveable { mutableStateOf(TopLevelDestination.MAP) }
     var pendingVenueSlug by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingProfileTab by rememberSaveable { mutableStateOf<ProfileHubTab?>(null) }
+    val authState by authShellViewModel.authState.collectAsStateWithLifecycle()
     val authCallbackOutcome by authShellViewModel.callbackOutcome.collectAsStateWithLifecycle()
     val launchGateState by authShellViewModel.launchGateState.collectAsStateWithLifecycle()
 
@@ -172,6 +175,7 @@ fun RhyviaAdaptiveShell(
             pendingVenueSlug = pendingVenueSlug,
             pendingProfileTab = pendingProfileTab,
             authCallbackOutcome = authCallbackOutcome,
+            isAuthenticated = authState is AuthState.Authenticated,
             isAuthConfigured = authShellViewModel.isAuthConfigured,
             mapStyles = launchGateState.mapStyles,
         )
@@ -387,6 +391,7 @@ private fun ProfileHubRoute(
                 about = buildAboutAppMetadata(routing.environmentName, routing.webOrigin),
                 avatarUploadState = avatarUploadState,
                 authCallbackOutcome = routing.authCallbackOutcome,
+                isAuthenticated = routing.isAuthenticated,
                 isAuthConfigured = routing.isAuthConfigured,
             ),
         callbacks =

@@ -114,7 +114,7 @@ fun ProfileManagementSection(
 }
 
 @Composable
-private fun GuestSignInCard(
+internal fun GuestSignInCard(
     isAuthConfigured: Boolean,
     isExchanging: Boolean,
     onStartOAuthSignIn: (OAuthProvider) -> Unit,
@@ -123,7 +123,7 @@ private fun GuestSignInCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
             Text("Sign In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                text = "Sign in to edit your profile, manage sessions, or request account deletion.",
+                text = "Sign in to view your inbox, manage preferences, submit arcade updates, and edit your profile.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -153,7 +153,7 @@ private fun GuestSignInCard(
 }
 
 @Composable
-private fun AuthCallbackOutcomeBanner(
+internal fun AuthCallbackOutcomeBanner(
     outcome: AuthCallbackOutcome,
     onDismiss: () -> Unit,
 ) {
@@ -191,7 +191,7 @@ private fun DismissibleCallbackPill(
 }
 
 @Composable
-private fun AccountActionStatusBanner(actionState: AccountActionState) {
+internal fun AccountActionStatusBanner(actionState: AccountActionState) {
     when (actionState) {
         is AccountActionState.SignedOut ->
             StatusPill(label = "Signed out and local account data cleared", tone = StatusTone.HEALTHY)
