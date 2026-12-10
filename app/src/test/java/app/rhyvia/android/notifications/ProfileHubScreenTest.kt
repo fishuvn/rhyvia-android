@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.rhyvia.android.contributions.VenueContributionsUiState
 import app.rhyvia.android.core.designsystem.theme.RhyviaTheme
+import app.rhyvia.android.core.model.NotificationEventType
+import app.rhyvia.android.core.model.NotificationItem
 import app.rhyvia.android.core.model.UserProfile
 import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.core.network.RhyviaEnvironment
@@ -82,9 +84,19 @@ class ProfileHubScreenTest {
 
     @Test
     fun `signed-in user sees readable rows for Inbox, Preferences, Contributions, and About`() {
+        val unreadItem =
+            NotificationItem(
+                id = "n1",
+                recipientId = "u1",
+                type = NotificationEventType.FORUM_REPLY,
+                title = "New reply",
+                body = "Someone replied to your thread.",
+                deepLinkPath = "/forum/11111111-1111-4111-8111-111111111111",
+                createdAt = "2026-12-09T12:00:00Z",
+            )
         val state =
             ProfileHubState(
-                notifications = NotificationsUiState(unreadCount = 3),
+                notifications = NotificationsUiState(items = listOf(unreadItem)),
                 push = PushLifecycleUiState(),
                 contributions = VenueContributionsUiState(),
                 profile =
@@ -113,7 +125,7 @@ class ProfileHubScreenTest {
 
         composeRule.onNodeWithText("Fishu").assertIsDisplayed()
         composeRule.onNodeWithText("Inbox").assertIsDisplayed()
-        composeRule.onNodeWithText("3 unread").assertIsDisplayed()
+        composeRule.onNodeWithText("1 unread").assertIsDisplayed()
         composeRule.onNodeWithText("Preferences").assertIsDisplayed()
         composeRule.onNodeWithText("Contributions").assertIsDisplayed()
         composeRule.onNodeWithText("About").assertIsDisplayed()
