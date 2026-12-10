@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RHYVIA_SOURCE_COMMIT: '6206c936a022f10cf5d93f7081ca922417b470c4'
-      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-6206c93.apk'
+      RHYVIA_SOURCE_COMMIT: 'f325291ca4d04ab3c94c840e1ecfe8800042589b'
+      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-f325291.apk'
     steps:
       - name: Check out the verified app commit
         uses: actions/checkout@v4
@@ -73,24 +73,24 @@ jobs:
           mkdir -p rhyvia-encrypted
           cat > rhinvia-recipient.pem <<'RHYVIA_RECIPIENT_CERTIFICATE'
           -----BEGIN CERTIFICATE-----
-          MIID5jCCAk6gAwIBAgIIHxHUcxZuFgQwDQYJKoZIhvcNAQELBQAwMzExMC8GA1UEAxMoUkhZVklB
-          IHByaXZhdGUgc3RhZ2luZyBhcnRpZmFjdCB0cmFuc2ZlcjAeFw0yNjEyMTAwMTU3MThaFw0yNjEy
-          MTMwMjA3MThaMDMxMTAvBgNVBAMTKFJIWVZJQSBwcml2YXRlIHN0YWdpbmcgYXJ0aWZhY3QgdHJh
-          bnNmZXIwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCxelpQ0fb43WyiNuwhW3ArQmHT
-          gKDLyE0ryXUaaR5vH9LSACxa1kMCOBALHzpaHIltwqJCn4ukz/TzA+irAbRdAFSM77xNYyCHxo15
-          GhfByxAs2jUSM5mRO1Gjx7wfeAFGiTHb8GmxOMaSxQ2cZyYMrembflxNgH6bTrk0XQIIn4j4w/E4
-          /YRcZRKoPQ2o186OIxHF047qADOUNNKqPFPMfd6r5yoAsQ9yPb++yEgsSbe8CPyAPDFJr+UfIRan
-          5Xs7mBNPtcxq11lg8o42VKbkk+a8Xt9x959IXSs/Qwtlh8TgtxgipM6cejUyH3OzUuRmNcKPFI0X
-          /a71CDICYUR4h2hbQiRpBMiQkSBLHzHEsCwRMwiFteUYyMRFspNRTl1oRQG0wFqQwQxmGcvQn9mH
-          fgsA09lYzbo1TObALmHszLc3LshTz7uoE3O7iLm2rxXgbf6PGidFuMRPJFQqSu4bH+NgVeFcDopc
-          mHBDIhtC1jDsfHtzS7mcSxI3DC4KwckCAwEAATANBgkqhkiG9w0BAQsFAAOCAYEAmWfuo/x4i3Ua
-          gAtghd7NnuaGcvUtigoFQfiZ/n+HUApBhibQs68kFqZw1z6C+ktNcTHPK1imQ0NKad7YH4op8g2R
-          RVWokMn2hg4hbgV4Q2TlHeArbFUyREng/KalMgsziD+Ap/B8lCswqknSlnXrBEUiEaSwkO1uR88Y
-          JGZb2hx+kvQr9G+6maXDiOkYoeVaeu6hbJlEGXs4piDFxRjzgbbTzF+uOi9RoywNTURkJsgxdMuc
-          tQEGpJkFI8zyoUvCSYy7MTf11j8M2y1QMYOWyi2umEcYfflXSW04pyW3oPwQt22A/YXClz9Z4YL0
-          JoPQbeZub/oey8bGaG8NR9p1tA3PTPH5q5bQKNiOCcpbjH7rtZvV14HDc4i8B9ZJ5zPO5F7D3/yP
-          IytCm752WMJIFYczeAAo9fQEv3xUCKeJkep/2bu0m9AGOnn0okWqp1cmzs+MoAupHR+B95PxqkCj
-          AuAXwsuyH46UNZlkV7iIYxf8VcKT28Z6xjASVjDJ+Lv4
+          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
+          6zSRfhQG62S6b5E01EWMwoajezsiXjc+nBOGLg==
           -----END CERTIFICATE-----
           RHYVIA_RECIPIENT_CERTIFICATE
           openssl smime -encrypt -binary -aes256 -outform DER \
@@ -101,7 +101,7 @@ jobs:
       - name: Upload the encrypted package
         uses: actions/upload-artifact@v4
         with:
-          name: 'rhyvia-android-staging-6206c93-encrypted'
+          name: 'rhyvia-android-staging-f325291-encrypted'
           path: ${{ runner.temp }}/rhyvia-encrypted/
           if-no-files-found: error
           retention-days: 1
