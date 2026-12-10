@@ -349,6 +349,46 @@ class MediaApiClientTest {
             assertThat(caughtCancellation).isTrue()
         }
 
+    @Test
+    fun `maps production media unconfigured, route mismatch, bucket collision, and maintenance errors`() =
+        runTest {
+            val unconfiguredNoFlag =
+                mockClient(
+                    """{"code":"UNCONFIGURED","error":"Media pipeline unconfigured."}""",
+                    HttpStatusCode.ServiceUnavailable,
+                ).deleteMedia("jwt", mediaId) as ApiOutcome.Failure
+            assertThat(unconfiguredNoFlag.error.code).isEqualTo(CanonicalErrorCode.UNAVAILABLE)
+            assertThat(unconfiguredNoFlag.error.retryable).isFalse()
+            assertThat(unconfiguredNoFlag.error.message).isEqualTo("Media pipeline unconfigured.")
+
+            val collision =
+                mockClient(
+                    """{"code":"PRODUCTION_BUCKET_COLLISION","error":"Bucket collision.","retryable":false}""",
+                    HttpStatusCode.ServiceUnavailable,
+                ).deleteMedia("jwt", mediaId) as ApiOutcome.Failure
+            assertThat(collision.error.code).isEqualTo(CanonicalErrorCode.UNAVAILABLE)
+            assertThat(collision.error.retryable).isFalse()
+
+            val routeMismatch =
+                mockClient(
+                    """{"code":"STORAGE_ROUTE_MISMATCH","error":"Bucket routing mismatch.","retryable":false}""",
+                    HttpStatusCode.Conflict,
+                ).deleteMedia("jwt", mediaId) as ApiOutcome.Failure
+            assertThat(routeMismatch.error.code).isEqualTo(CanonicalErrorCode.CONFLICT)
+            assertThat(routeMismatch.error.retryable).isFalse()
+            assertThat(routeMismatch.error.message).isEqualTo("Bucket routing mismatch.")
+
+            val maintenance =
+                mockClient(
+                    """{"error":{"code":"MAINTENANCE_MODE","message":"Uploads paused.","retryable":true},""" +
+                        """"maintenance":{"active":true,"message":"Uploads paused."}}""",
+                    HttpStatusCode.ServiceUnavailable,
+                ).deleteMedia("jwt", mediaId) as ApiOutcome.Failure
+            assertThat(maintenance.error.code).isEqualTo(CanonicalErrorCode.UNAVAILABLE)
+            assertThat(maintenance.error.retryable).isTrue()
+            assertThat(maintenance.error.message).isEqualTo("Uploads paused.")
+        }
+
     private fun mockClient(
         body: String,
         status: HttpStatusCode,

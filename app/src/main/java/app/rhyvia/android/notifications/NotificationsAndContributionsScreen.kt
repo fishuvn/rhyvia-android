@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -34,6 +45,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rhyvia.android.contributions.VenueContributionsUiState
@@ -47,6 +62,7 @@ import app.rhyvia.android.core.model.ProblemReportRecord
 import app.rhyvia.android.core.model.PushPermissionStatus
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestRecord
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.legal.AboutAndLegalSection
 import app.rhyvia.android.legal.AboutAppMetadata
 import app.rhyvia.android.media.MediaUploadCallbacks
@@ -54,6 +70,9 @@ import app.rhyvia.android.media.MediaUploadUiState
 import app.rhyvia.android.moderation.ModerationConsoleCallbacks
 import app.rhyvia.android.moderation.ModerationConsoleScreen
 import app.rhyvia.android.moderation.ModerationUiState
+import app.rhyvia.android.profile.AccountActionStatusBanner
+import app.rhyvia.android.profile.AuthCallbackOutcomeBanner
+import app.rhyvia.android.profile.GuestSignInCard
 import app.rhyvia.android.profile.ProfileAccountCallbacks
 import app.rhyvia.android.profile.ProfileAndAccountUiState
 import app.rhyvia.android.profile.ProfileManagementSection
@@ -82,6 +101,7 @@ data class ProfileHubCallbacks(
     val moderationCallbacks: ModerationConsoleCallbacks? = null,
     val avatarUploadCallbacks: MediaUploadCallbacks? = null,
     val onDismissAuthCallbackOutcome: () -> Unit = {},
+    val onStartOAuthSignIn: (OAuthProvider) -> Unit = {},
 )
 
 data class ProfileHubState(
@@ -93,67 +113,266 @@ data class ProfileHubState(
     val about: AboutAppMetadata? = null,
     val avatarUploadState: MediaUploadUiState = MediaUploadUiState.Idle,
     val authCallbackOutcome: AuthCallbackOutcome = AuthCallbackOutcome.Idle,
+    val isAuthenticated: Boolean = false,
+    val isAuthConfigured: Boolean = false,
 )
 
-@Suppress("LongParameterList")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 fun ProfileNotificationsAndContributionsScreen(
     state: ProfileHubState,
     callbacks: ProfileHubCallbacks,
-    initialTab: ProfileHubTab = ProfileHubTab.INBOX,
+    initialTab: ProfileHubTab? = null,
     requestedTab: ProfileHubTab? = null,
     onRequestedTabConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by rememberSaveable { mutableStateOf(initialTab) }
+    var activeSection by rememberSaveable { mutableStateOf(initialTab) }
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             callbacks.onPermissionResult(granted)
         }
 
-    LaunchedEffect(requestedTab) {
+    LaunchedEffect(requestedTab, state.isAuthenticated) {
         if (requestedTab != null) {
-            activeTab = requestedTab
-            if (requestedTab == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
-            if (requestedTab == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
+            if (state.isAuthenticated || requestedTab == ProfileHubTab.ABOUT) {
+                activeSection = requestedTab
+                if (requestedTab == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
+                if (requestedTab == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
+            } else {
+                activeSection = null
+            }
             onRequestedTabConsumed()
         }
+    }
+
+    LaunchedEffect(state.isAuthenticated) {
+        if (!state.isAuthenticated && activeSection != ProfileHubTab.ABOUT) {
+            activeSection = null
+        }
+    }
+
+    val openSection: (ProfileHubTab) -> Unit = { selected ->
+        activeSection = selected
+        if (selected == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
+        if (selected == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
     }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxSize().padding(16.dp),
     ) {
+        val currentSection = activeSection
+        when {
+            currentSection != null -> {
+                ProfileSectionHeader(
+                    title = currentSection.label,
+                    onBack = { activeSection = null },
+                )
+                ProfileHubTabBody(
+                    activeTab = currentSection,
+                    state = state,
+                    callbacks = callbacks,
+                    onLaunchNotificationPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            callbacks.onPermissionResult(true)
+                        }
+                    },
+                )
+            }
+            !state.isAuthenticated ->
+                GuestProfileLanding(
+                    state = state,
+                    callbacks = callbacks,
+                    onOpenAbout = { activeSection = ProfileHubTab.ABOUT },
+                )
+            else ->
+                SignedInProfileHub(
+                    state = state,
+                    onDismissAuthCallbackOutcome = callbacks.onDismissAuthCallbackOutcome,
+                    onOpenSection = openSection,
+                )
+        }
+    }
+}
+
+@Composable
+private fun ProfileSectionHeader(
+    title: String,
+    onBack: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.semantics { contentDescription = "Back to Profile" },
+        ) {
+            Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null)
+        }
         Text(
-            text = "Inbox & Contributions",
+            text = title,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun GuestProfileLanding(
+    state: ProfileHubState,
+    callbacks: ProfileHubCallbacks,
+    onOpenAbout: () -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = "Profile",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        AuthCallbackOutcomeBanner(
+            outcome = state.authCallbackOutcome,
+            onDismiss = callbacks.onDismissAuthCallbackOutcome,
+        )
+        AccountActionStatusBanner(state.profile.accountActionState)
+        GuestSignInCard(
+            isAuthConfigured = state.isAuthConfigured,
+            isExchanging = state.authCallbackOutcome is AuthCallbackOutcome.Exchanging,
+            onStartOAuthSignIn = callbacks.onStartOAuthSignIn,
+        )
+        if (state.about != null) {
+            ProfileHubNavigationRow(
+                icon = Icons.Outlined.Info,
+                title = "About",
+                subtitle = "App version, privacy policy, and licenses",
+                onClick = onOpenAbout,
+            )
+        }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun SignedInProfileHub(
+    state: ProfileHubState,
+    onDismissAuthCallbackOutcome: () -> Unit,
+    onOpenSection: (ProfileHubTab) -> Unit,
+) {
+    val profile = state.profile.profile
+    val accountTitle =
+        profile?.displayName?.takeIf { it.isNotBlank() }
+            ?: profile?.username?.takeIf { it.isNotBlank() }
+            ?: "Profile & Account"
+    val accountSubtitle =
+        profile?.let { "@${it.username} · Edit profile, avatar, and session" }
+            ?: "Edit profile, avatar, sign out, or delete account"
+    val unread = state.notifications.unreadCount
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = "Profile",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        AuthCallbackOutcomeBanner(
+            outcome = state.authCallbackOutcome,
+            onDismiss = onDismissAuthCallbackOutcome,
         )
         state.moderation.accountSafety.restrictionBanner?.let { banner ->
             StatusPill(label = banner, tone = StatusTone.CRITICAL)
         }
-        ProfileTabSelector(
-            activeTab = activeTab,
-            unreadCount = state.notifications.unreadCount,
-            showModeration = state.moderation.accountSafety.canAccessModeration,
-            onSelect = { selected ->
-                activeTab = selected
-                if (selected == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
-                if (selected == ProfileHubTab.MODERATION) callbacks.moderationCallbacks?.onRefresh?.invoke()
-            },
+        ProfileHubNavigationRow(
+            icon = Icons.Outlined.Person,
+            title = accountTitle,
+            subtitle = accountSubtitle,
+            onClick = { onOpenSection(ProfileHubTab.ACCOUNT) },
         )
-        ProfileHubTabBody(
-            activeTab = activeTab,
-            state = state,
-            callbacks = callbacks,
-            onLaunchNotificationPermission = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    callbacks.onPermissionResult(true)
-                }
-            },
+        ProfileHubNavigationRow(
+            icon = Icons.Outlined.Notifications,
+            title = "Inbox",
+            subtitle = "Replies, mentions, and moderation updates",
+            badgeLabel = if (unread > 0) "$unread unread" else null,
+            onClick = { onOpenSection(ProfileHubTab.INBOX) },
         )
+        ProfileHubNavigationRow(
+            icon = Icons.Outlined.Settings,
+            title = "Preferences",
+            subtitle = "Push notifications and alert categories",
+            onClick = { onOpenSection(ProfileHubTab.PREFERENCES) },
+        )
+        ProfileHubNavigationRow(
+            icon = Icons.Outlined.History,
+            title = "Contributions",
+            subtitle = "Problem reports and venue change requests",
+            onClick = { onOpenSection(ProfileHubTab.CONTRIBUTIONS) },
+        )
+        if (state.moderation.accountSafety.canAccessModeration) {
+            ProfileHubNavigationRow(
+                icon = Icons.Outlined.Shield,
+                title = "Moderation",
+                subtitle = "Review queues and content flags",
+                onClick = { onOpenSection(ProfileHubTab.MODERATION) },
+            )
+        }
+        if (state.about != null) {
+            ProfileHubNavigationRow(
+                icon = Icons.Outlined.Info,
+                title = "About",
+                subtitle = "App version, privacy policy, and licenses",
+                onClick = { onOpenSection(ProfileHubTab.ABOUT) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileHubNavigationRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    badgeLabel: String? = null,
+) {
+    Card(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (badgeLabel != null) {
+                StatusPill(label = badgeLabel, tone = StatusTone.HEALTHY)
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -179,6 +398,8 @@ private fun ProfileHubTabBody(
                     avatarUploadCallbacks = callbacks.avatarUploadCallbacks,
                     authCallbackOutcome = state.authCallbackOutcome,
                     onDismissAuthCallbackOutcome = callbacks.onDismissAuthCallbackOutcome,
+                    isAuthConfigured = state.isAuthConfigured,
+                    onStartOAuthSignIn = callbacks.onStartOAuthSignIn,
                 )
             }
         ProfileHubTab.PREFERENCES ->
@@ -200,35 +421,6 @@ private fun ProfileHubTabBody(
         ProfileHubTab.ABOUT ->
             state.about?.let { aboutMeta ->
                 AboutAndLegalSection(metadata = aboutMeta)
-            }
-    }
-}
-
-@Composable
-private fun ProfileTabSelector(
-    activeTab: ProfileHubTab,
-    unreadCount: Int,
-    showModeration: Boolean,
-    onSelect: (ProfileHubTab) -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-    ) {
-        ProfileHubTab.entries
-            .filter { it != ProfileHubTab.MODERATION || showModeration }
-            .forEach { tab ->
-                val label =
-                    if (tab == ProfileHubTab.INBOX && unreadCount > 0) {
-                        "${tab.label} ($unreadCount)"
-                    } else {
-                        tab.label
-                    }
-                FilterChip(
-                    selected = activeTab == tab,
-                    onClick = { onSelect(tab) },
-                    label = { Text(label) },
-                )
             }
     }
 }

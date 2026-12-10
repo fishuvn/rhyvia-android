@@ -206,4 +206,25 @@ class VenueApiClientTest {
             }
             assertThat(cancelled).isTrue()
         }
+
+    @Test
+    fun `parses nested Nextjs maintenance 503 error envelope cleanly`() =
+        runTest {
+            val maintenanceBody =
+                """{"error":{"code":"MAINTENANCE_MODE","message":"Scheduled maintenance.",""" +
+                    """"retryable":true},"maintenance":{"active":true,"message":"Scheduled maintenance."}}"""
+            val engine =
+                MockEngine {
+                    respond(
+                        content = maintenanceBody,
+                        status = HttpStatusCode.ServiceUnavailable,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            val client = VenueApiClient(HttpClient(engine), env, "0.1.0-m3", retryDelayMs = 0L)
+            val outcome = client.fetchVenueDetail("gigo-shibuya") as ApiOutcome.Failure
+            assertThat(outcome.error.code).isEqualTo(CanonicalErrorCode.UNAVAILABLE)
+            assertThat(outcome.error.retryable).isTrue()
+            assertThat(outcome.error.message).isEqualTo("Scheduled maintenance.")
+        }
 }

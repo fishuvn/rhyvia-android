@@ -5,8 +5,8 @@ import org.junit.Test
 
 class RhyviaDestinationsTest {
     @Test
-    fun `defines all 5 canonical top-level destinations with unique routes`() {
+    fun `defines all 4 canonical top-level destinations with unique routes`() {
         val routes = TopLevelDestination.entries.map { it.route }
-        assertThat(routes).containsExactly("map", "games", "songs", "community", "profile").inOrder()
+        assertThat(routes).containsExactly("map", "songs", "community", "profile").inOrder()
     }
 }

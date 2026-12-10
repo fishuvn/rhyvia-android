@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -205,7 +206,10 @@ private fun SongsListPane(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.padding(vertical = 12.dp),
     ) {
-        SongsHeaderRow(onOpenFilters = onOpenFilters)
+        SongsHeaderRow(
+            onBrowseGames = callbacks.onBrowseGames,
+            onOpenFilters = onOpenFilters,
+        )
         SongsSearchRow(
             draftSearch = draftSearch,
             onDraftChange = { draftSearch = it },
@@ -229,18 +233,34 @@ private fun SongsListPane(
 }
 
 @Composable
-private fun SongsHeaderRow(onOpenFilters: () -> Unit) {
+private fun SongsHeaderRow(
+    onBrowseGames: () -> Unit,
+    onOpenFilters: () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(text = "Song & Chart DB", style = MaterialTheme.typography.headlineMedium)
-        IconButton(
-            onClick = onOpenFilters,
-            modifier = Modifier.semantics { contentDescription = "Open song filters" },
+        Text(
+            text = "Songs",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(imageVector = Icons.Outlined.Tune, contentDescription = null)
+            OutlinedButton(onClick = onBrowseGames) {
+                Icon(imageVector = Icons.Outlined.SportsEsports, contentDescription = null)
+                Text(text = "Browse Games", modifier = Modifier.padding(start = 6.dp))
+            }
+            IconButton(
+                onClick = onOpenFilters,
+                modifier = Modifier.semantics { contentDescription = "Open song filters" },
+            ) {
+                Icon(imageVector = Icons.Outlined.Tune, contentDescription = null)
+            }
         }
     }
 }

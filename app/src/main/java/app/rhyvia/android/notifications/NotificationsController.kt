@@ -45,10 +45,12 @@ class NotificationsController(
 ) {
     private val _state = MutableStateFlow(NotificationsUiState())
     val state: StateFlow<NotificationsUiState> = _state.asStateFlow()
+    private var sessionGeneration: Long = 0L
 
     fun syncSession(session: StoredAuthSession?) {
         val nextUid = session?.takeIf { !it.isExpired(clockEpochSec()) }?.userId
         if (nextUid != _state.value.activeUserId) {
+            sessionGeneration += 1L
             _state.value = NotificationsUiState(activeUserId = nextUid)
         }
     }
@@ -59,6 +61,7 @@ class NotificationsController(
     ) {
         syncSession(session)
         val valid = requireValidSession(session) ?: return
+        val generation = sessionGeneration
         _state.update {
             it.copy(
                 unreadOnlyFilter = unreadOnly,
@@ -67,7 +70,9 @@ class NotificationsController(
                 staleBanner = null,
             )
         }
-        when (val result = remote.fetchNotifications(valid.accessToken, pageSize, 0, unreadOnly)) {
+        val result = remote.fetchNotifications(valid.accessToken, pageSize, 0, unreadOnly)
+        if (sessionGeneration != generation) return
+        when (result) {
             is ApiOutcome.Success ->
                 _state.update {
                     it.copy(
@@ -95,9 +100,12 @@ class NotificationsController(
         val current = _state.value
         if (current.isLoading || current.isLoadingMore || !current.hasMore) return
         val valid = requireValidSession(session) ?: return
+        val generation = sessionGeneration
         _state.update { it.copy(isLoadingMore = true, error = null) }
         val offset = current.items.size
-        when (val result = remote.fetchNotifications(valid.accessToken, pageSize, offset, current.unreadOnlyFilter)) {
+        val result = remote.fetchNotifications(valid.accessToken, pageSize, offset, current.unreadOnlyFilter)
+        if (sessionGeneration != generation) return
+        when (result) {
             is ApiOutcome.Success ->
                 _state.update { state ->
                     val existingIds = state.items.mapTo(hashSetOf()) { it.id }
@@ -169,8 +177,11 @@ class NotificationsController(
     suspend fun loadPreferences(session: StoredAuthSession?) {
         syncSession(session)
         val valid = requireValidSession(session) ?: return
+        val generation = sessionGeneration
         _state.update { it.copy(isLoadingPreferences = true, preferencesError = null) }
-        when (val res = remote.fetchNotificationPreferences(valid.accessToken, valid.userId)) {
+        val res = remote.fetchNotificationPreferences(valid.accessToken, valid.userId)
+        if (sessionGeneration != generation) return
+        when (res) {
             is ApiOutcome.Success ->
                 _state.update {
                     it.copy(

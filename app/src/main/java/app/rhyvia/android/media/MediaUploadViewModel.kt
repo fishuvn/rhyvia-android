@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.rhyvia.android.core.auth.AuthSessionCoordinator
 import app.rhyvia.android.core.auth.AuthState
-import app.rhyvia.android.core.auth.StoredAuthSession
 import app.rhyvia.android.core.model.MediaPurpose
 import app.rhyvia.android.core.network.MediaRemoteDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -91,7 +90,12 @@ class MediaUploadViewModel
             )
         }
 
-        fun retryUpload(): Boolean = controller.retry(currentSession())
+        fun retryUpload(): Boolean {
+            viewModelScope.launch {
+                controller.retry(authCoordinator.ensureValidSession())
+            }
+            return true
+        }
 
         fun cancelUpload() {
             controller.cancel()
@@ -117,21 +121,22 @@ class MediaUploadViewModel
                     caption = caption,
                     photoType = photoType,
                 )
-            return controller.startUpload(
-                session = currentSession(),
-                draft = draft,
-                preparePayload = {
-                    withContext(Dispatchers.IO) {
-                        MediaImagePreparer.prepareFromUri(
-                            contentResolver = appContext.contentResolver,
-                            uri = uri,
-                            purpose = purpose,
-                        )
-                    }
-                },
-            )
+            viewModelScope.launch {
+                val validSession = authCoordinator.ensureValidSession()
+                controller.startUpload(
+                    session = validSession,
+                    draft = draft,
+                    preparePayload = {
+                        withContext(Dispatchers.IO) {
+                            MediaImagePreparer.prepareFromUri(
+                                contentResolver = appContext.contentResolver,
+                                uri = uri,
+                                purpose = purpose,
+                            )
+                        }
+                    },
+                )
+            }
+            return true
         }
-
-        private fun currentSession(): StoredAuthSession? =
-            (authCoordinator.state.value as? AuthState.Authenticated)?.session
     }

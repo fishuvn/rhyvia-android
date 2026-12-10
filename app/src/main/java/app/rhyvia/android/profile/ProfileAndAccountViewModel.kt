@@ -12,6 +12,7 @@ import app.rhyvia.android.core.network.ProfileRemoteDataSource
 import app.rhyvia.android.media.MediaImageCache
 import app.rhyvia.android.notifications.PushTokenLifecycleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -32,29 +33,36 @@ class ProfileAndAccountViewModel
                 profileRemote = profileRemote,
                 accountRemote = accountRemote,
                 cache = cache,
-                onPerformLocalSignOut = { session ->
-                    pushLifecycleManager.cleanupBeforeSignOut(session)
-                    authCoordinator.signOutLocally()
+                onPerformLocalSignOut = {
+                    authCoordinator.signOut(
+                        beforeServerRevoke = { captured -> pushLifecycleManager.cleanupBeforeSignOut(captured) },
+                    )
                 },
                 onClearMediaCaches = mediaImageCache::clearAll,
             )
 
         val uiState: StateFlow<ProfileAndAccountUiState> = controller.state
+        private var activeLoadJob: Job? = null
 
         init {
             viewModelScope.launch {
                 authCoordinator.state.collect { authState ->
+                    activeLoadJob?.cancel()
                     val session = (authState as? AuthState.Authenticated)?.session
                     controller.syncSession(session)
                     if (session != null) {
-                        controller.loadProfile(session)
+                        activeLoadJob =
+                            viewModelScope.launch {
+                                val valid = authCoordinator.ensureValidSession() ?: return@launch
+                                controller.loadProfile(valid)
+                            }
                     }
                 }
             }
         }
 
         fun refreshProfile() {
-            viewModelScope.launch { controller.loadProfile(currentSession()) }
+            viewModelScope.launch { controller.loadProfile(authCoordinator.ensureValidSession()) }
         }
 
         fun updateDraft(transform: (ProfileEditDraft) -> ProfileEditDraft) {
@@ -62,7 +70,7 @@ class ProfileAndAccountViewModel
         }
 
         fun saveProfile() {
-            viewModelScope.launch { controller.saveProfile(currentSession()) }
+            viewModelScope.launch { controller.saveProfile(authCoordinator.ensureValidSession()) }
         }
 
         fun signOut() {
@@ -70,7 +78,7 @@ class ProfileAndAccountViewModel
         }
 
         fun deleteAccount(confirmationText: String) {
-            viewModelScope.launch { controller.deleteAccount(currentSession(), confirmationText) }
+            viewModelScope.launch { controller.deleteAccount(authCoordinator.ensureValidSession(), confirmationText) }
         }
 
         private fun currentSession(): StoredAuthSession? =

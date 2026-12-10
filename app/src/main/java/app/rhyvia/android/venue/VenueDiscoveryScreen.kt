@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -103,6 +105,14 @@ fun VenueDiscoveryScreen(
             state = state,
             activeGameNames = activeGameNames,
             callbacks = callbacks,
+            onLocateClick = {
+                permissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                    ),
+                )
+            },
             mapContent = mapContent,
             modifier = Modifier.weight(1f),
         )
@@ -135,11 +145,13 @@ private fun rememberLocationPermissionLauncher(callbacks: VenueDiscoveryCallback
         }
     }
 
+@Suppress("LongParameterList")
 @Composable
 private fun VenueDiscoveryBody(
     state: VenueDiscoveryUiState,
     activeGameNames: List<String>,
     callbacks: VenueDiscoveryCallbacks,
+    onLocateClick: () -> Unit,
     mapContent: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -155,6 +167,7 @@ private fun VenueDiscoveryBody(
             state = state,
             activeGameNames = activeGameNames,
             callbacks = callbacks,
+            onLocateClick = onLocateClick,
             mapContent = mapContent,
             modifier = modifier,
         )
@@ -185,13 +198,7 @@ private fun VenueDiscoveryTopBar(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                val summary =
-                    buildString {
-                        append("${state.clusterOutput.totalCabinets} cabs · ${state.clusterOutput.totalVenues} venues")
-                        if (state.clusterOutput.unknownInventoryVenueCount > 0) {
-                            append(" · ${state.clusterOutput.unknownInventoryVenueCount} unknown")
-                        }
-                    }
+                val summary = venueHeaderSummary(state)
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.bodySmall,
@@ -391,53 +398,219 @@ private fun VenueStatusBanners(
         state.locationNotice?.let { notice ->
             StatusPill(label = notice, tone = StatusTone.WARNING)
         }
-        state.error?.let { err ->
-            val label =
-                if (err.code == CanonicalErrorCode.RATE_LIMITED) {
-                    val wait = err.retryAfterSeconds?.let { " Retry in ${it}s." }.orEmpty()
-                    "Rate limit reached (429).$wait"
-                } else {
-                    err.message
+        if (state.qualifyingVenues.isNotEmpty()) {
+            state.error?.let { err ->
+                val label =
+                    if (err.code == CanonicalErrorCode.RATE_LIMITED) {
+                        val wait = err.retryAfterSeconds?.let { " Retry in ${it}s." }.orEmpty()
+                        "Rate limit reached (429).$wait"
+                    } else {
+                        err.message
+                    }
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StatusPill(label = label, tone = StatusTone.CRITICAL, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onRetry) { Text("Retry") }
                 }
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                StatusPill(label = label, tone = StatusTone.CRITICAL, modifier = Modifier.weight(1f))
-                TextButton(onClick = onRetry) { Text("Retry") }
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun VenueMapContentRegion(
+    state: VenueDiscoveryUiState,
+    activeGameNames: List<String>,
+    callbacks: VenueDiscoveryCallbacks,
+    onLocateClick: () -> Unit,
+    mapContent: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasPreviewOpen = state.selectedVenue != null || state.selectedCluster != null
+    Box(modifier = modifier.fillMaxWidth()) {
+        mapContent(Modifier.fillMaxSize())
+        if (state.userLocation != null && !hasPreviewOpen) {
+            ReturnToLocationButton(
+                onClick = callbacks.onReturnToUserLocation,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            )
+        }
+        if (hasPreviewOpen) {
+            VenueActivePreviewHost(
+                state = state,
+                activeGameNames = activeGameNames,
+                callbacks = callbacks,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            )
+        } else {
+            VenueMapStateOverlayCard(
+                state = state,
+                activeGameNames = activeGameNames,
+                callbacks = callbacks,
+                onLocateClick = onLocateClick,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            )
+        }
+        VenueMapTopOverlay(
+            state = state,
+            onSearchThisArea = callbacks.onSearchThisArea,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+        )
+    }
+}
+
+private fun venueHeaderSummary(state: VenueDiscoveryUiState): String {
+    if (state.isLoading && !state.hasLoadedOnce) return "Loading venues in this area..."
+    if (state.error != null && state.qualifyingVenues.isEmpty()) return "Unable to load venues"
+    return buildString {
+        append("${state.clusterOutput.totalCabinets} cabs · ${state.clusterOutput.totalVenues} venues")
+        if (state.clusterOutput.unknownInventoryVenueCount > 0) {
+            append(" · ${state.clusterOutput.unknownInventoryVenueCount} unknown")
+        }
+    }
+}
+
+@Composable
+private fun VenueMapStateOverlayCard(
+    state: VenueDiscoveryUiState,
+    activeGameNames: List<String>,
+    callbacks: VenueDiscoveryCallbacks,
+    onLocateClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.isUnconfigured || state.qualifyingVenues.isNotEmpty()) return
+    when {
+        state.isLoading ->
+            MapLoadingStateCard(modifier = modifier)
+        state.error != null ->
+            MapFailureStateCard(
+                errorMessage = state.error.message,
+                areaDirty = state.areaDirty,
+                onRetry = callbacks.onRefresh,
+                onSearchArea = callbacks.onSearchThisArea,
+                modifier = modifier,
+            )
+        state.hasLoadedOnce ->
+            MapEmptyAreaStateCard(
+                state = state,
+                activeGameNames = activeGameNames,
+                callbacks = callbacks,
+                onLocateClick = onLocateClick,
+                modifier = modifier,
+            )
+    }
+}
+
+@Composable
+private fun MapLoadingStateCard(modifier: Modifier = Modifier) {
+    Card(elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(14.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Loading venues in this area...",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Fetching arcades and cabinet counts for the current map view.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun VenueMapContentRegion(
+private fun MapFailureStateCard(
+    errorMessage: String,
+    areaDirty: Boolean,
+    onRetry: () -> Unit,
+    onSearchArea: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Couldn't load venues",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Retry")
+                }
+                if (areaDirty) {
+                    OutlinedButton(onClick = onSearchArea, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Search this area")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapEmptyAreaStateCard(
     state: VenueDiscoveryUiState,
     activeGameNames: List<String>,
     callbacks: VenueDiscoveryCallbacks,
-    mapContent: @Composable (Modifier) -> Unit,
+    onLocateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxWidth()) {
-        mapContent(Modifier.fillMaxSize())
-        if (state.userLocation != null && state.selectedVenue == null && state.selectedCluster == null) {
-            ReturnToLocationButton(
-                onClick = callbacks.onReturnToUserLocation,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-            )
+    val title =
+        when {
+            activeGameNames.isNotEmpty() -> "No venues matching ${activeGameNames.joinToString(", ")}"
+            state.hasActiveFilters -> "No matching venues in this area"
+            state.searchMode == DiscoverySearchMode.NEARBY -> "No nearby venues found"
+            else -> "No venues in this area"
         }
-        VenueActivePreviewHost(
-            state = state,
-            activeGameNames = activeGameNames,
-            callbacks = callbacks,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-        )
-        VenueMapTopOverlay(
-            state = state,
-            onSearchThisArea = callbacks.onSearchThisArea,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-        )
+    val body =
+        if (state.hasActiveFilters) {
+            "Active filters are hiding venues here. Clear filters or pan to another area."
+        } else {
+            "Pan or zoom out to another city, or search this area again."
+        }
+    Card(elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.hasActiveFilters) {
+                    Button(onClick = callbacks.onClearFilters, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Clear filters")
+                    }
+                    OutlinedButton(onClick = callbacks.onSearchThisArea, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Search this area")
+                    }
+                } else {
+                    Button(onClick = callbacks.onSearchThisArea, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Search this area")
+                    }
+                    OutlinedButton(onClick = onLocateClick, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Locate me")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -465,7 +638,7 @@ private fun VenueMapTopOverlay(
                 Text("  Search this area")
             }
         }
-        if (state.isLoading) {
+        if (state.isLoading && state.qualifyingVenues.isNotEmpty()) {
             StatusPill(label = "Updating venues...", tone = StatusTone.HEALTHY)
         }
     }

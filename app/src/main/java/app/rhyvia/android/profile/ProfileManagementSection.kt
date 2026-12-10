@@ -37,6 +37,7 @@ import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.AccountDeletionContract
 import app.rhyvia.android.core.model.ProfileEditDraft
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.media.MediaUploadCallbacks
 import app.rhyvia.android.media.MediaUploadStatusCard
 import app.rhyvia.android.media.MediaUploadUiState
@@ -52,6 +53,8 @@ fun ProfileManagementSection(
     avatarUploadCallbacks: MediaUploadCallbacks? = null,
     authCallbackOutcome: AuthCallbackOutcome = AuthCallbackOutcome.Idle,
     onDismissAuthCallbackOutcome: () -> Unit = {},
+    isAuthConfigured: Boolean = false,
+    onStartOAuthSignIn: (OAuthProvider) -> Unit = {},
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -90,10 +93,10 @@ fun ProfileManagementSection(
                 )
             }
             else ->
-                Text(
-                    text = "Sign in to edit your profile, manage sessions, or request account deletion.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                GuestSignInCard(
+                    isAuthConfigured = isAuthConfigured,
+                    isExchanging = authCallbackOutcome is AuthCallbackOutcome.Exchanging,
+                    onStartOAuthSignIn = onStartOAuthSignIn,
                 )
         }
     }
@@ -111,7 +114,46 @@ fun ProfileManagementSection(
 }
 
 @Composable
-private fun AuthCallbackOutcomeBanner(
+internal fun GuestSignInCard(
+    isAuthConfigured: Boolean,
+    isExchanging: Boolean,
+    onStartOAuthSignIn: (OAuthProvider) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+            Text("Sign In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "Sign in to view your inbox, manage preferences, submit arcade updates, and edit your profile.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (isAuthConfigured) {
+                Button(
+                    onClick = { onStartOAuthSignIn(OAuthProvider.DISCORD) },
+                    enabled = !isExchanging,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(OAuthProvider.DISCORD.label)
+                }
+                OutlinedButton(
+                    onClick = { onStartOAuthSignIn(OAuthProvider.GOOGLE) },
+                    enabled = !isExchanging,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(OAuthProvider.GOOGLE.label)
+                }
+            } else {
+                StatusPill(
+                    label = "Sign-in is not configured in this build.",
+                    tone = StatusTone.WARNING,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AuthCallbackOutcomeBanner(
     outcome: AuthCallbackOutcome,
     onDismiss: () -> Unit,
 ) {
@@ -149,7 +191,7 @@ private fun DismissibleCallbackPill(
 }
 
 @Composable
-private fun AccountActionStatusBanner(actionState: AccountActionState) {
+internal fun AccountActionStatusBanner(actionState: AccountActionState) {
     when (actionState) {
         is AccountActionState.SignedOut ->
             StatusPill(label = "Signed out and local account data cleared", tone = StatusTone.HEALTHY)

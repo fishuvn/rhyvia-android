@@ -1,5 +1,15 @@
 package app.rhyvia.android.core.network
 
+import java.net.URLEncoder
+
+enum class OAuthProvider(
+    val wireName: String,
+    val label: String,
+) {
+    DISCORD("discord", "Continue with Discord"),
+    GOOGLE("google", "Continue with Google"),
+}
+
 /**
  * Runtime environment configuration injected from BuildConfig flavors (dev / staging / prod).
  * Contains strictly public non-secret configuration; never holds privileged admin or signing keys.
@@ -75,8 +85,28 @@ data class RhyviaEnvironment(
     val supabaseAuthTokenUrl: String
         get() = "${supabaseUrl.trimEnd('/')}/auth/v1/token"
 
+    val supabaseAuthLogoutUrl: String
+        get() = "${supabaseUrl.trimEnd('/')}/auth/v1/logout"
+
     val oauthRedirectUri: String
         get() = "$oauthCallbackScheme://auth/callback"
+
+    fun supabaseOAuthAuthorizeUrl(
+        provider: OAuthProvider,
+        codeChallenge: String,
+    ): String? {
+        val cleanChallenge = codeChallenge.trim()
+        if (!isSupabaseConfigured || cleanChallenge.isEmpty() || oauthCallbackScheme.isBlank()) {
+            return null
+        }
+        val base = "${supabaseUrl.trimEnd('/')}/auth/v1/authorize"
+        val encodedRedirect = URLEncoder.encode(oauthRedirectUri, Charsets.UTF_8.name())
+        val encodedChallenge = URLEncoder.encode(cleanChallenge, Charsets.UTF_8.name())
+        return "$base?provider=${provider.wireName}" +
+            "&redirect_to=$encodedRedirect" +
+            "&code_challenge=$encodedChallenge" +
+            "&code_challenge_method=S256"
+    }
 
     companion object {
         private val EMAIL_RE = Regex("^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$")

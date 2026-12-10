@@ -73,18 +73,22 @@ class ProfileAndAccountController(
 ) {
     private val _state = MutableStateFlow(ProfileAndAccountUiState())
     val state: StateFlow<ProfileAndAccountUiState> = _state.asStateFlow()
+    private var sessionGeneration: Long = 0L
 
     suspend fun syncSession(session: StoredAuthSession?) {
         val nextUid = validSession(session)?.userId
         val prevUid = _state.value.activeUserId
         when {
             prevUid != null && nextUid != prevUid -> {
+                sessionGeneration += 1L
                 cache?.clearAccountScopedProfile()
                 onClearMediaCaches()
                 _state.value = ProfileAndAccountUiState(activeUserId = nextUid)
             }
-            prevUid == null && nextUid != null ->
+            prevUid == null && nextUid != null -> {
+                sessionGeneration += 1L
                 _state.update { it.copy(activeUserId = nextUid) }
+            }
         }
     }
 
@@ -100,8 +104,11 @@ class ProfileAndAccountController(
             }
             return
         }
+        val generation = sessionGeneration
         _state.update { it.copy(isLoading = true, loadError = null) }
-        when (val res = profileRemote.fetchMyProfile(valid.accessToken, valid.userId)) {
+        val res = profileRemote.fetchMyProfile(valid.accessToken, valid.userId)
+        if (sessionGeneration != generation) return
+        when (res) {
             is ApiOutcome.Success -> {
                 cache?.saveAccountProfile(res.data, cachedAtEpochMs = clockEpochSec() * 1000L)
                 _state.update { state ->
@@ -184,6 +191,7 @@ class ProfileAndAccountController(
      * without deleting the user's server account.
      */
     suspend fun signOut(session: StoredAuthSession?) {
+        sessionGeneration += 1L
         _state.update { it.copy(accountActionState = AccountActionState.Working) }
         onPerformLocalSignOut(session)
         cache?.clearAccountScopedProfile()

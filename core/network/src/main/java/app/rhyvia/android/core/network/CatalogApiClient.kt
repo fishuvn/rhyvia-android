@@ -1,6 +1,5 @@
 package app.rhyvia.android.core.network
 
-import app.rhyvia.android.core.model.ApiErrorEnvelope
 import app.rhyvia.android.core.model.AppError
 import app.rhyvia.android.core.model.CanonicalErrorCode
 import app.rhyvia.android.core.model.Game
@@ -170,10 +169,9 @@ class CatalogApiClient(
         rawBody: String,
         resourceLabel: String,
     ): AppError {
-        val envelope = runCatching { json.decodeFromString(ApiErrorEnvelope.serializer(), rawBody) }.getOrNull()
+        val parsed = NextApiErrorParser.parse(rawBody, json)
         val serverMessage =
-            envelope?.message?.takeIf { it.isNotBlank() }
-                ?: envelope?.error?.takeIf { it.isNotBlank() }
+            parsed?.message
                 ?: "Failed to load $resourceLabel (HTTP $statusCode)."
 
         return when (statusCode) {

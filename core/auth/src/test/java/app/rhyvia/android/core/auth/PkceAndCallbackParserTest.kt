@@ -1,5 +1,7 @@
 package app.rhyvia.android.core.auth
 
+import app.rhyvia.android.core.network.OAuthProvider
+import app.rhyvia.android.core.network.RhyviaEnvironment
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -50,6 +52,75 @@ class PkceAndCallbackParserTest {
                 "https://rhyvia.fishu.io.vn/auth/callback?error=access_denied&error_description=User+cancelled",
             )
         assertThat(err).isEqualTo(AuthCallbackResult.Error("access_denied", "User cancelled"))
+    }
+
+    @Test
+    fun `distinguishes omitted state from blank state and validates exact build environment callback`() {
+        val omitted = AuthCallbackParser.parse("rhyvia://auth/callback?code=code-only")
+        assertThat(omitted).isEqualTo(AuthCallbackResult.AuthorizationCode(code = "code-only", state = null))
+
+        val blankEquals = AuthCallbackParser.parse("rhyvia://auth/callback?code=code-only&state=")
+        assertThat(blankEquals).isEqualTo(AuthCallbackResult.AuthorizationCode(code = "code-only", state = ""))
+
+        val bareState = AuthCallbackParser.parse("rhyvia://auth/callback?code=code-only&state")
+        assertThat(bareState).isEqualTo(AuthCallbackResult.AuthorizationCode(code = "code-only", state = ""))
+
+        val prodEnv =
+            RhyviaEnvironment(
+                name = "prod",
+                webOrigin = "https://rhyvia.fishu.io.vn",
+                supabaseUrl = "https://dfngybicrsbgbdwcefin.supabase.co",
+                supabaseAnonKey = "anon-key",
+                oauthCallbackScheme = "rhyvia",
+            )
+        assertThat(AuthCallbackParser.isExactCallbackForEnvironment("rhyvia://auth/callback?code=c", prodEnv))
+            .isTrue()
+        assertThat(
+            AuthCallbackParser.isExactCallbackForEnvironment(
+                "https://rhyvia.fishu.io.vn/auth/callback?code=c",
+                prodEnv,
+            ),
+        ).isTrue()
+        assertThat(
+            AuthCallbackParser.isExactCallbackForEnvironment("rhyvia-staging://auth/callback?code=c", prodEnv),
+        ).isFalse()
+        assertThat(
+            AuthCallbackParser.isExactCallbackForEnvironment(
+                "https://rhyvia-staging.vercel.app/auth/callback?code=c",
+                prodEnv,
+            ),
+        ).isFalse()
+        assertThat(
+            AuthCallbackParser.isExactCallbackForEnvironment(
+                "https://user@rhyvia.fishu.io.vn/auth/callback?code=c",
+                prodEnv,
+            ),
+        ).isFalse()
+    }
+
+    @Test
+    fun `builds Discord and Google OAuth authorize URLs only when Supabase is configured`() {
+        val prodEnv =
+            RhyviaEnvironment(
+                name = "prod",
+                webOrigin = "https://rhyvia.fishu.io.vn",
+                supabaseUrl = "https://dfngybicrsbgbdwcefin.supabase.co",
+                supabaseAnonKey = "anon-key",
+                oauthCallbackScheme = "rhyvia",
+            )
+        val discordUrl = prodEnv.supabaseOAuthAuthorizeUrl(OAuthProvider.DISCORD, "challenge-123")
+        assertThat(discordUrl).isEqualTo(
+            "https://dfngybicrsbgbdwcefin.supabase.co/auth/v1/authorize" +
+                "?provider=discord" +
+                "&redirect_to=rhyvia%3A%2F%2Fauth%2Fcallback" +
+                "&code_challenge=challenge-123" +
+                "&code_challenge_method=S256",
+        )
+        val googleUrl = prodEnv.supabaseOAuthAuthorizeUrl(OAuthProvider.GOOGLE, "challenge-123")
+        assertThat(googleUrl).contains("provider=google")
+
+        val unconfigured = prodEnv.copy(supabaseUrl = "", supabaseAnonKey = "")
+        assertThat(unconfigured.supabaseOAuthAuthorizeUrl(OAuthProvider.DISCORD, "challenge-123")).isNull()
     }
 }
 

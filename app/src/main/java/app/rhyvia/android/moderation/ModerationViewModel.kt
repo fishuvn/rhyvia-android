@@ -13,6 +13,7 @@ import app.rhyvia.android.core.network.ModerationRemoteDataSource
 import app.rhyvia.android.core.network.ProblemReportModerationUpdate
 import app.rhyvia.android.core.network.ProfileRemoteDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -32,12 +33,21 @@ class ModerationViewModel
             )
 
         val uiState: StateFlow<ModerationUiState> = controller.state
+        private var activeAuthorityJob: Job? = null
 
         init {
             viewModelScope.launch {
                 authCoordinator.state.collect { authState ->
+                    activeAuthorityJob?.cancel()
                     val session = (authState as? AuthState.Authenticated)?.session
-                    controller.refreshAuthority(session)
+                    controller.syncSession(session)
+                    if (session != null) {
+                        activeAuthorityJob =
+                            viewModelScope.launch {
+                                val valid = authCoordinator.ensureValidSession()
+                                controller.refreshAuthority(valid)
+                            }
+                    }
                 }
             }
         }
@@ -47,7 +57,7 @@ class ModerationViewModel
         }
 
         fun refreshQueues() {
-            viewModelScope.launch { controller.loadQueues(currentSession()) }
+            viewModelScope.launch { controller.loadQueues(validSession()) }
         }
 
         fun clearActionBanner() {
@@ -67,7 +77,7 @@ class ModerationViewModel
         }
 
         fun submitAbuseReport() {
-            viewModelScope.launch { controller.submitAbuseReport(currentSession()) }
+            viewModelScope.launch { controller.submitAbuseReport(validSession()) }
         }
 
         fun approveVenueRequest(
@@ -78,7 +88,7 @@ class ModerationViewModel
         ) {
             viewModelScope.launch {
                 controller.approveVenueRequest(
-                    session = currentSession(),
+                    session = validSession(),
                     requestId = requestId,
                     reviewNote = reviewNote,
                     markVerified = markVerified,
@@ -92,12 +102,12 @@ class ModerationViewModel
             reviewNote: String,
         ) {
             viewModelScope.launch {
-                controller.rejectVenueRequest(currentSession(), requestId, reviewNote)
+                controller.rejectVenueRequest(validSession(), requestId, reviewNote)
             }
         }
 
         fun updateProblemReport(update: ProblemReportModerationUpdate) {
-            viewModelScope.launch { controller.updateProblemReport(currentSession(), update) }
+            viewModelScope.launch { controller.updateProblemReport(validSession(), update) }
         }
 
         fun resolveContentFlag(
@@ -106,7 +116,7 @@ class ModerationViewModel
             hideTarget: Boolean,
         ) {
             viewModelScope.launch {
-                controller.resolveContentFlag(currentSession(), flagId, status, hideTarget)
+                controller.resolveContentFlag(validSession(), flagId, status, hideTarget)
             }
         }
 
@@ -116,7 +126,7 @@ class ModerationViewModel
             onConfirmed: () -> Unit,
         ) {
             viewModelScope.launch {
-                val res = controller.moderateForumThread(currentSession(), threadId, patch)
+                val res = controller.moderateForumThread(validSession(), threadId, patch)
                 if (res is ApiOutcome.Success) onConfirmed()
             }
         }
@@ -127,11 +137,10 @@ class ModerationViewModel
             onConfirmed: () -> Unit,
         ) {
             viewModelScope.launch {
-                val res = controller.moderateForumPost(currentSession(), postId, isHidden)
+                val res = controller.moderateForumPost(validSession(), postId, isHidden)
                 if (res is ApiOutcome.Success) onConfirmed()
             }
         }
 
-        private fun currentSession(): StoredAuthSession? =
-            (authCoordinator.state.value as? AuthState.Authenticated)?.session
+        private suspend fun validSession(): StoredAuthSession? = authCoordinator.ensureValidSession()
     }

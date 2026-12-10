@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,11 +50,12 @@ private const val SOURCE_USER_LOC = "rhyvia-user-location"
 private const val LAYER_USER_LOC_RING = "rhyvia-user-location-ring"
 private const val LAYER_USER_LOC_DOT = "rhyvia-user-location-dot"
 
-private const val DEFAULT_LAT = 24.0
-private const val DEFAULT_LNG = 15.0
+private const val DEFAULT_LAT = 21.0285
+private const val DEFAULT_LNG = 105.8542
 private const val CAMERA_BOUNDS_PADDING_PX = 96
+private val MARKER_TEXT_FONTS = arrayOf("Noto Sans Regular")
 
-@Suppress("LongParameterList")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 fun RhyviaMapLibreView(
     markers: List<ClusterMarker>,
@@ -77,6 +79,7 @@ fun RhyviaMapLibreView(
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyleUrl by remember { mutableStateOf<String?>(null) }
+    var styleReadyVersion by remember { mutableIntStateOf(0) }
     val userGestureFlag = remember { booleanArrayOf(false) }
 
     val mapView =
@@ -90,10 +93,17 @@ fun RhyviaMapLibreView(
         mapRef = mapRef,
         styleUrl = styleUrl,
         loadedStyleUrl = loadedStyleUrl,
-        onStyleLoadedUrl = { loadedStyleUrl = it },
+        styleReadyVersion = styleReadyVersion,
+        onStyleLoaded = { url ->
+            loadedStyleUrl = url
+            styleReadyVersion += 1
+        },
         markers = markers,
         selectedMarkerId = selectedMarkerId,
         userLocation = userLocation,
+        markersProvider = { currentMarkers },
+        selectedIdProvider = { currentSelectedId },
+        userLocProvider = { currentUserLoc },
         cameraCommand = cameraCommand,
         userGestureFlag = userGestureFlag,
         isDark = isDark,
@@ -103,6 +113,7 @@ fun RhyviaMapLibreView(
         factory = {
             mapView.getMapAsync { map ->
                 configureMapInstance(
+                    mapView = mapView,
                     map = map,
                     styleUrl = styleUrl,
                     isDark = isDark,
@@ -110,6 +121,7 @@ fun RhyviaMapLibreView(
                     markersProvider = { currentMarkers },
                     selectedIdProvider = { currentSelectedId },
                     userLocProvider = { currentUserLoc },
+                    onStyleReady = { styleReadyVersion += 1 },
                     onSelect = { currentOnSelect(it) },
                     onViewport = { currentOnViewport(it) },
                 )
@@ -156,10 +168,14 @@ private fun MapDataSyncEffects(
     mapRef: MapLibreMap?,
     styleUrl: String,
     loadedStyleUrl: String?,
-    onStyleLoadedUrl: (String) -> Unit,
+    styleReadyVersion: Int,
+    onStyleLoaded: (String) -> Unit,
     markers: List<ClusterMarker>,
     selectedMarkerId: String?,
     userLocation: UserLocationFix?,
+    markersProvider: () -> List<ClusterMarker>,
+    selectedIdProvider: () -> String?,
+    userLocProvider: () -> UserLocationFix?,
     cameraCommand: MapCameraCommand?,
     userGestureFlag: BooleanArray,
     isDark: Boolean,
@@ -167,20 +183,20 @@ private fun MapDataSyncEffects(
     LaunchedEffect(mapRef, styleUrl, isDark) {
         val map = mapRef ?: return@LaunchedEffect
         if (loadedStyleUrl != styleUrl) {
-            onStyleLoadedUrl(styleUrl)
             map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
-                installMarkerLayers(style, markers, selectedMarkerId, userLocation, isDark)
+                installMarkerLayers(style, markersProvider(), selectedIdProvider(), userLocProvider(), isDark)
+                onStyleLoaded(styleUrl)
             }
         }
     }
 
-    LaunchedEffect(mapRef, markers, selectedMarkerId, isDark) {
+    LaunchedEffect(mapRef, styleReadyVersion, markers, selectedMarkerId, isDark) {
         val style = mapRef?.style ?: return@LaunchedEffect
         val geoJson = VenueMarkersGeoJsonBuilder.buildFeatureCollectionJson(markers, selectedMarkerId, isDark)
         style.getSourceAs<GeoJsonSource>(SOURCE_MARKERS)?.setGeoJson(geoJson)
     }
 
-    LaunchedEffect(mapRef, userLocation) {
+    LaunchedEffect(mapRef, styleReadyVersion, userLocation) {
         val style = mapRef?.style ?: return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(SOURCE_USER_LOC)?.setGeoJson(buildUserLocationGeoJson(userLocation))
     }
@@ -195,6 +211,7 @@ private fun MapDataSyncEffects(
 
 @Suppress("LongParameterList")
 private fun configureMapInstance(
+    mapView: MapView,
     map: MapLibreMap,
     styleUrl: String,
     isDark: Boolean,
@@ -202,6 +219,7 @@ private fun configureMapInstance(
     markersProvider: () -> List<ClusterMarker>,
     selectedIdProvider: () -> String?,
     userLocProvider: () -> UserLocationFix?,
+    onStyleReady: () -> Unit,
     onSelect: (ClusterMarker?) -> Unit,
     onViewport: (MapViewportSnapshot) -> Unit,
 ) {
@@ -217,7 +235,8 @@ private fun configureMapInstance(
 
     map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
         installMarkerLayers(style, markersProvider(), selectedIdProvider(), userLocProvider(), isDark)
-        onViewport(extractViewportSnapshot(map, userInitiated = false))
+        onStyleReady()
+        extractViewportSnapshot(mapView, map, userInitiated = false)?.let(onViewport)
     }
 
     map.addOnCameraMoveStartedListener { reason ->
@@ -227,7 +246,7 @@ private fun configureMapInstance(
     map.addOnCameraIdleListener {
         val userMoved = userGestureFlag[0]
         userGestureFlag[0] = false
-        onViewport(extractViewportSnapshot(map, userInitiated = userMoved))
+        extractViewportSnapshot(mapView, map, userInitiated = userMoved)?.let(onViewport)
     }
 
     map.addOnMapClickListener { latLng ->
@@ -322,6 +341,7 @@ private fun addClusterLayers(style: Style) {
             .withFilter(clusterFilter)
             .withProperties(
                 PropertyFactory.textField(Expression.get("badgeLabel")),
+                PropertyFactory.textFont(MARKER_TEXT_FONTS),
                 PropertyFactory.textSize(Expression.get("textSize")),
                 PropertyFactory.textColor(Expression.get("textColor")),
                 PropertyFactory.textAllowOverlap(true),
@@ -367,6 +387,7 @@ private fun addVenueLayers(
             .withFilter(venueFilter)
             .withProperties(
                 PropertyFactory.textField(Expression.get("badgeLabel")),
+                PropertyFactory.textFont(MARKER_TEXT_FONTS),
                 PropertyFactory.textSize(Expression.get("textSize")),
                 PropertyFactory.textColor(Expression.get("textColor")),
                 PropertyFactory.textAllowOverlap(true),
@@ -394,14 +415,17 @@ private fun applyCameraCommand(
 }
 
 private fun extractViewportSnapshot(
+    mapView: MapView,
     map: MapLibreMap,
     userInitiated: Boolean,
-): MapViewportSnapshot {
+): MapViewportSnapshot? {
+    if (mapView.width <= 0 || mapView.height <= 0) return null
     val region = map.projection.visibleRegion.latLngBounds
     val minLat = region.latitudeSouth.coerceIn(-90.0, 90.0)
     val maxLat = region.latitudeNorth.coerceIn(-90.0, 90.0)
     val rawMinLng = region.longitudeWest
     val rawMaxLng = region.longitudeEast
+    if (minLat >= maxLat || rawMaxLng <= rawMinLng) return null
     val bounds =
         if (rawMaxLng - rawMinLng >= 360.0) {
             ViewportBounds(minLat, -180.0, maxLat, 180.0)

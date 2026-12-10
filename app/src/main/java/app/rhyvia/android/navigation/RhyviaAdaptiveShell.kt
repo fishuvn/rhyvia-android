@@ -1,6 +1,13 @@
 package app.rhyvia.android.navigation
 
+import android.content.Context
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -12,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rhyvia.android.BuildConfig
@@ -25,12 +33,15 @@ import app.rhyvia.android.contributions.VenueChangeRequestDialog
 import app.rhyvia.android.contributions.VenueContributionsViewModel
 import app.rhyvia.android.core.auth.AuthCallbackOutcome
 import app.rhyvia.android.core.auth.AuthCallbackResult
+import app.rhyvia.android.core.auth.AuthState
 import app.rhyvia.android.core.model.AbuseReportDraft
 import app.rhyvia.android.core.model.Game
+import app.rhyvia.android.core.model.MapStylesConfig
 import app.rhyvia.android.core.model.MediaPurpose
 import app.rhyvia.android.core.model.RhyviaDeepLink
 import app.rhyvia.android.core.model.VenueChangeRequestDraft
 import app.rhyvia.android.core.model.VenueChangeRequestType
+import app.rhyvia.android.core.network.OAuthProvider
 import app.rhyvia.android.core.network.RhyviaEnvironment
 import app.rhyvia.android.forum.ForumCallbacks
 import app.rhyvia.android.forum.ForumScreen
@@ -89,14 +100,17 @@ private data class ShellRoutingState(
     val pendingVenueSlug: String?,
     val pendingProfileTab: ProfileHubTab?,
     val authCallbackOutcome: AuthCallbackOutcome,
+    val isAuthenticated: Boolean = false,
+    val isAuthConfigured: Boolean = false,
+    val mapStyles: MapStylesConfig? = null,
 )
 
 private data class ShellRoutingCallbacks(
-    val onNavigateToSongs: () -> Unit,
     val onOpenDeepLink: (RhyviaDeepLink) -> Unit,
     val onVenueSlugConsumed: () -> Unit,
     val onProfileTabConsumed: () -> Unit,
     val onDismissAuthCallbackOutcome: () -> Unit,
+    val onStartOAuthSignIn: (OAuthProvider) -> Unit = {},
 )
 
 /**
@@ -113,6 +127,7 @@ fun RhyviaAdaptiveShell(
     webOrigin: String,
     lastAuthCallback: AuthCallbackResult,
     modifier: Modifier = Modifier,
+    lastAuthCallbackUri: String? = null,
     onAuthCallbackConsumed: () -> Unit = {},
     incomingDeepLink: RhyviaDeepLink? = null,
     onDeepLinkConsumed: () -> Unit = {},
@@ -120,10 +135,13 @@ fun RhyviaAdaptiveShell(
     forumViewModel: ForumViewModel = hiltViewModel(),
     authShellViewModel: AuthShellViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     var selected by rememberSaveable { mutableStateOf(TopLevelDestination.MAP) }
     var pendingVenueSlug by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingProfileTab by rememberSaveable { mutableStateOf<ProfileHubTab?>(null) }
+    val authState by authShellViewModel.authState.collectAsStateWithLifecycle()
     val authCallbackOutcome by authShellViewModel.callbackOutcome.collectAsStateWithLifecycle()
+    val launchGateState by authShellViewModel.launchGateState.collectAsStateWithLifecycle()
 
     val handleDeepLink: (RhyviaDeepLink) -> Unit = { link ->
         val target = resolveDeepLinkTarget(link)
@@ -140,9 +158,9 @@ fun RhyviaAdaptiveShell(
         }
     }
 
-    LaunchedEffect(lastAuthCallback) {
+    LaunchedEffect(lastAuthCallback, lastAuthCallbackUri) {
         if (lastAuthCallback != AuthCallbackResult.Ignored) {
-            authShellViewModel.handleAuthCallback(lastAuthCallback)
+            authShellViewModel.handleAuthCallback(lastAuthCallback, lastAuthCallbackUri)
             selected = TopLevelDestination.PROFILE
             pendingProfileTab = ProfileHubTab.ACCOUNT
             onAuthCallbackConsumed()
@@ -157,28 +175,51 @@ fun RhyviaAdaptiveShell(
             pendingVenueSlug = pendingVenueSlug,
             pendingProfileTab = pendingProfileTab,
             authCallbackOutcome = authCallbackOutcome,
+            isAuthenticated = authState is AuthState.Authenticated,
+            isAuthConfigured = authShellViewModel.isAuthConfigured,
+            mapStyles = launchGateState.mapStyles,
         )
     val routingCallbacks =
         ShellRoutingCallbacks(
-            onNavigateToSongs = { selected = TopLevelDestination.SONGS },
             onOpenDeepLink = handleDeepLink,
             onVenueSlugConsumed = { pendingVenueSlug = null },
             onProfileTabConsumed = { pendingProfileTab = null },
             onDismissAuthCallbackOutcome = authShellViewModel::dismissCallbackOutcome,
+            onStartOAuthSignIn = { provider ->
+                authShellViewModel.launchOAuthSignIn(provider) { url ->
+                    launchOAuthCustomTab(context, url)
+                }
+            },
         )
+
+    if (launchGateState.isBlocking) {
+        LaunchGateBlockingOverlay(
+            state = launchGateState,
+            onRetry = authShellViewModel::retryLaunchMetaCheck,
+            modifier = modifier,
+        )
+        return
+    }
 
     RhyviaNavigationFrame(
         selected = selected,
         onSelectDestination = { selected = it },
         modifier = modifier,
     ) { contentModifier ->
-        RhyviaDestinationContent(
-            routing = routing,
-            callbacks = routingCallbacks,
-            catalogViewModel = catalogViewModel,
-            forumViewModel = forumViewModel,
-            modifier = contentModifier,
-        )
+        Column(modifier = contentModifier.fillMaxSize()) {
+            LaunchGateBanner(
+                state = launchGateState,
+                onRetry = authShellViewModel::retryLaunchMetaCheck,
+                onDismissSoftUpdate = authShellViewModel::dismissSoftUpdateBanner,
+            )
+            RhyviaDestinationContent(
+                routing = routing,
+                callbacks = routingCallbacks,
+                catalogViewModel = catalogViewModel,
+                forumViewModel = forumViewModel,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -202,7 +243,7 @@ private fun RhyviaNavigationFrame(
             }
         },
     ) {
-        Scaffold { innerPadding ->
+        Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
             content(Modifier.padding(innerPadding))
         }
     }
@@ -224,27 +265,12 @@ private fun RhyviaDestinationContent(
                 games = catalogState.allGames,
                 pendingVenueSlug = routing.pendingVenueSlug,
                 onPendingVenueSlugConsumed = callbacks.onVenueSlugConsumed,
-                modifier = modifier,
-            )
-        TopLevelDestination.GAMES ->
-            GamesDirectoryScreen(
-                searchQuery = catalogState.gameSearchQuery,
-                state = catalogState.gamesState,
-                callbacks =
-                    GamesDirectoryCallbacks(
-                        onSearchQueryChange = catalogViewModel.controller::updateGameSearchQuery,
-                        onRefresh = { catalogViewModel.controller.loadGames(forceRefresh = true) },
-                        onGameClick = { game ->
-                            catalogViewModel.controller.openGameSongs(game.slug)
-                            callbacks.onNavigateToSongs()
-                        },
-                    ),
+                launchMapStyles = routing.mapStyles,
                 modifier = modifier,
             )
         TopLevelDestination.SONGS ->
-            SongsBrowserScreen(
-                state = catalogState,
-                callbacks = rememberSongsCallbacks(catalogViewModel),
+            SongsAndGamesRoute(
+                catalogViewModel = catalogViewModel,
                 modifier = modifier,
             )
         TopLevelDestination.COMMUNITY ->
@@ -365,6 +391,8 @@ private fun ProfileHubRoute(
                 about = buildAboutAppMetadata(routing.environmentName, routing.webOrigin),
                 avatarUploadState = avatarUploadState,
                 authCallbackOutcome = routing.authCallbackOutcome,
+                isAuthenticated = routing.isAuthenticated,
+                isAuthConfigured = routing.isAuthConfigured,
             ),
         callbacks =
             ProfileHubCallbacks(
@@ -402,11 +430,21 @@ private fun ProfileHubRoute(
                         onDismissStatus = mediaUploadViewModel::dismissUploadStatus,
                     ),
                 onDismissAuthCallbackOutcome = callbacks.onDismissAuthCallbackOutcome,
+                onStartOAuthSignIn = callbacks.onStartOAuthSignIn,
             ),
         requestedTab = routing.pendingProfileTab,
         onRequestedTabConsumed = callbacks.onProfileTabConsumed,
         modifier = modifier,
     )
+}
+
+private fun launchOAuthCustomTab(
+    context: Context,
+    authorizeUrl: String,
+) {
+    runCatching {
+        CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(authorizeUrl))
+    }
 }
 
 private fun buildAboutAppMetadata(
@@ -434,6 +472,7 @@ private fun VenueDiscoveryRoute(
     games: List<Game>,
     pendingVenueSlug: String?,
     onPendingVenueSlugConsumed: () -> Unit,
+    launchMapStyles: MapStylesConfig?,
     modifier: Modifier = Modifier,
     venueDiscoveryViewModel: VenueDiscoveryViewModel = hiltViewModel(),
     contributionsViewModel: VenueContributionsViewModel = hiltViewModel(),
@@ -445,6 +484,12 @@ private fun VenueDiscoveryRoute(
     val activeTarget by mediaUploadViewModel.activeTarget.collectAsStateWithLifecycle()
     var showReportDialog by rememberSaveable { mutableStateOf(false) }
     var showChangeDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(launchMapStyles) {
+        if (launchMapStyles != null) {
+            venueDiscoveryViewModel.controller.applyMapStyles(launchMapStyles)
+        }
+    }
 
     LaunchedEffect(pendingVenueSlug) {
         if (pendingVenueSlug != null) {
@@ -547,7 +592,47 @@ private fun rememberVenueCallbacks(viewModel: VenueDiscoveryViewModel): VenueDis
         onCloseDetail = viewModel.controller::closeVenueDetail,
     )
 
-private fun rememberSongsCallbacks(viewModel: CatalogViewModel): SongsBrowserCallbacks =
+@Composable
+private fun SongsAndGamesRoute(
+    catalogViewModel: CatalogViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
+    var showBrowseGames by rememberSaveable { mutableStateOf(false) }
+
+    if (showBrowseGames) {
+        GamesDirectoryScreen(
+            searchQuery = catalogState.gameSearchQuery,
+            state = catalogState.gamesState,
+            onBack = { showBrowseGames = false },
+            callbacks =
+                GamesDirectoryCallbacks(
+                    onSearchQueryChange = catalogViewModel.controller::updateGameSearchQuery,
+                    onRefresh = { catalogViewModel.controller.loadGames(forceRefresh = true) },
+                    onGameClick = { game ->
+                        catalogViewModel.controller.openGameSongs(game.slug)
+                        showBrowseGames = false
+                    },
+                ),
+            modifier = modifier,
+        )
+    } else {
+        SongsBrowserScreen(
+            state = catalogState,
+            callbacks =
+                rememberSongsCallbacks(
+                    viewModel = catalogViewModel,
+                    onBrowseGames = { showBrowseGames = true },
+                ),
+            modifier = modifier,
+        )
+    }
+}
+
+private fun rememberSongsCallbacks(
+    viewModel: CatalogViewModel,
+    onBrowseGames: () -> Unit,
+): SongsBrowserCallbacks =
     SongsBrowserCallbacks(
         onQueryTextChange = viewModel.controller::updateSongQueryText,
         onUpdateFilters = viewModel.controller::updateSongFilters,
@@ -558,4 +643,5 @@ private fun rememberSongsCallbacks(viewModel: CatalogViewModel): SongsBrowserCal
         onSelectSong = viewModel.controller::selectSong,
         onClearSelectedSong = viewModel.controller::clearSelectedSong,
         onSelectChart = viewModel.controller::selectChart,
+        onBrowseGames = onBrowseGames,
     )
