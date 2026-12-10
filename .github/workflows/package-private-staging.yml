@@ -1,0 +1,108 @@
+name: Package Android staging APK
+on:
+  push:
+    branches:
+      - 'ci/staging-package-6206c93-8a8f91'
+    paths:
+      - '.github/workflows/package-private-staging.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RHYVIA_SOURCE_COMMIT: '6206c936a022f10cf5d93f7081ca922417b470c4'
+      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-6206c93.apk'
+    steps:
+      - name: Check out the verified app commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RHYVIA_SOURCE_COMMIT }}
+          persist-credentials: false
+      - name: Verify source revision
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$RHYVIA_SOURCE_COMMIT"
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          export ANDROID_HOME="$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build and verify the staging device package
+        shell: bash
+        env:
+          RHYVIA_BUILD_SUPABASE_URL: 'https://dfngybicrsbgbdwcefin.supabase.co'
+          # The anon key is the public client identifier that is embedded in the app.
+          RHYVIA_BUILD_PUBLIC_ANON: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmbmd5YmljcnNiZ2Jkd2NlZmluIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTEwNjAsImV4cCI6MjExMTU4NzA2MH0.8ZUE9lmPw13eoT0QWm83FxZ505l3L7KwBFq9hsjQc3Q'
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$RHYVIA_BUILD_PUBLIC_ANON"
+          test -n "$RHYVIA_BUILD_PUBLIC_ANON"
+          export ORG_GRADLE_PROJECT_STAGING_SUPABASE_URL="$RHYVIA_BUILD_SUPABASE_URL"
+          export ORG_GRADLE_PROJECT_STAGING_SUPABASE_ANON_KEY="$RHYVIA_BUILD_PUBLIC_ANON"
+          gradle --no-daemon :app:assembleStagingDebug
+          APK="app/build/outputs/apk/staging/debug/app-staging-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          PACKAGE="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump packagename "$APK")"
+          test "$PACKAGE" = "app.rhyvia.android.staging"
+          install -m 0600 "$APK" "$RUNNER_TEMP/$RHYVIA_ARTIFACT_FILE"
+      - name: Encrypt the package for private delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p rhyvia-encrypted
+          cat > rhinvia-recipient.pem <<'RHYVIA_RECIPIENT_CERTIFICATE'
+          -----BEGIN CERTIFICATE-----
+          MIID5jCCAk6gAwIBAgIIHxHUcxZuFgQwDQYJKoZIhvcNAQELBQAwMzExMC8GA1UEAxMoUkhZVklB
+          IHByaXZhdGUgc3RhZ2luZyBhcnRpZmFjdCB0cmFuc2ZlcjAeFw0yNjEyMTAwMTU3MThaFw0yNjEy
+          MTMwMjA3MThaMDMxMTAvBgNVBAMTKFJIWVZJQSBwcml2YXRlIHN0YWdpbmcgYXJ0aWZhY3QgdHJh
+          bnNmZXIwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCxelpQ0fb43WyiNuwhW3ArQmHT
+          gKDLyE0ryXUaaR5vH9LSACxa1kMCOBALHzpaHIltwqJCn4ukz/TzA+irAbRdAFSM77xNYyCHxo15
+          GhfByxAs2jUSM5mRO1Gjx7wfeAFGiTHb8GmxOMaSxQ2cZyYMrembflxNgH6bTrk0XQIIn4j4w/E4
+          /YRcZRKoPQ2o186OIxHF047qADOUNNKqPFPMfd6r5yoAsQ9yPb++yEgsSbe8CPyAPDFJr+UfIRan
+          5Xs7mBNPtcxq11lg8o42VKbkk+a8Xt9x959IXSs/Qwtlh8TgtxgipM6cejUyH3OzUuRmNcKPFI0X
+          /a71CDICYUR4h2hbQiRpBMiQkSBLHzHEsCwRMwiFteUYyMRFspNRTl1oRQG0wFqQwQxmGcvQn9mH
+          fgsA09lYzbo1TObALmHszLc3LshTz7uoE3O7iLm2rxXgbf6PGidFuMRPJFQqSu4bH+NgVeFcDopc
+          mHBDIhtC1jDsfHtzS7mcSxI3DC4KwckCAwEAATANBgkqhkiG9w0BAQsFAAOCAYEAmWfuo/x4i3Ua
+          gAtghd7NnuaGcvUtigoFQfiZ/n+HUApBhibQs68kFqZw1z6C+ktNcTHPK1imQ0NKad7YH4op8g2R
+          RVWokMn2hg4hbgV4Q2TlHeArbFUyREng/KalMgsziD+Ap/B8lCswqknSlnXrBEUiEaSwkO1uR88Y
+          JGZb2hx+kvQr9G+6maXDiOkYoeVaeu6hbJlEGXs4piDFxRjzgbbTzF+uOi9RoywNTURkJsgxdMuc
+          tQEGpJkFI8zyoUvCSYy7MTf11j8M2y1QMYOWyi2umEcYfflXSW04pyW3oPwQt22A/YXClz9Z4YL0
+          JoPQbeZub/oey8bGaG8NR9p1tA3PTPH5q5bQKNiOCcpbjH7rtZvV14HDc4i8B9ZJ5zPO5F7D3/yP
+          IytCm752WMJIFYczeAAo9fQEv3xUCKeJkep/2bu0m9AGOnn0okWqp1cmzs+MoAupHR+B95PxqkCj
+          AuAXwsuyH46UNZlkV7iIYxf8VcKT28Z6xjASVjDJ+Lv4
+          -----END CERTIFICATE-----
+          RHYVIA_RECIPIENT_CERTIFICATE
+          openssl smime -encrypt -binary -aes256 -outform DER \
+            -in "$RHYVIA_ARTIFACT_FILE" -out "rhyvia-encrypted/$RHYVIA_ARTIFACT_FILE.cms" rhinvia-recipient.pem
+          test -s "rhyvia-encrypted/$RHYVIA_ARTIFACT_FILE.cms"
+          sha256sum "$RHYVIA_ARTIFACT_FILE" | tee rhyvia-encrypted/SHA256SUMS
+          printf '%s\n' "$RHYVIA_SOURCE_COMMIT" > rhyvia-encrypted/SOURCE_COMMIT
+      - name: Upload the encrypted package
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'rhyvia-android-staging-6206c93-encrypted'
+          path: ${{ runner.temp }}/rhyvia-encrypted/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
