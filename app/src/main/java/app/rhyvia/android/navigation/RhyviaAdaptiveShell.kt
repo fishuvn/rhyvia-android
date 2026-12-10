@@ -104,7 +104,6 @@ private data class ShellRoutingState(
 )
 
 private data class ShellRoutingCallbacks(
-    val onNavigateToSongs: () -> Unit,
     val onOpenDeepLink: (RhyviaDeepLink) -> Unit,
     val onVenueSlugConsumed: () -> Unit,
     val onProfileTabConsumed: () -> Unit,
@@ -178,7 +177,6 @@ fun RhyviaAdaptiveShell(
         )
     val routingCallbacks =
         ShellRoutingCallbacks(
-            onNavigateToSongs = { selected = TopLevelDestination.SONGS },
             onOpenDeepLink = handleDeepLink,
             onVenueSlugConsumed = { pendingVenueSlug = null },
             onProfileTabConsumed = { pendingProfileTab = null },
@@ -266,25 +264,9 @@ private fun RhyviaDestinationContent(
                 launchMapStyles = routing.mapStyles,
                 modifier = modifier,
             )
-        TopLevelDestination.GAMES ->
-            GamesDirectoryScreen(
-                searchQuery = catalogState.gameSearchQuery,
-                state = catalogState.gamesState,
-                callbacks =
-                    GamesDirectoryCallbacks(
-                        onSearchQueryChange = catalogViewModel.controller::updateGameSearchQuery,
-                        onRefresh = { catalogViewModel.controller.loadGames(forceRefresh = true) },
-                        onGameClick = { game ->
-                            catalogViewModel.controller.openGameSongs(game.slug)
-                            callbacks.onNavigateToSongs()
-                        },
-                    ),
-                modifier = modifier,
-            )
         TopLevelDestination.SONGS ->
-            SongsBrowserScreen(
-                state = catalogState,
-                callbacks = rememberSongsCallbacks(catalogViewModel),
+            SongsAndGamesRoute(
+                catalogViewModel = catalogViewModel,
                 modifier = modifier,
             )
         TopLevelDestination.COMMUNITY ->
@@ -605,7 +587,47 @@ private fun rememberVenueCallbacks(viewModel: VenueDiscoveryViewModel): VenueDis
         onCloseDetail = viewModel.controller::closeVenueDetail,
     )
 
-private fun rememberSongsCallbacks(viewModel: CatalogViewModel): SongsBrowserCallbacks =
+@Composable
+private fun SongsAndGamesRoute(
+    catalogViewModel: CatalogViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
+    var showBrowseGames by rememberSaveable { mutableStateOf(false) }
+
+    if (showBrowseGames) {
+        GamesDirectoryScreen(
+            searchQuery = catalogState.gameSearchQuery,
+            state = catalogState.gamesState,
+            onBack = { showBrowseGames = false },
+            callbacks =
+                GamesDirectoryCallbacks(
+                    onSearchQueryChange = catalogViewModel.controller::updateGameSearchQuery,
+                    onRefresh = { catalogViewModel.controller.loadGames(forceRefresh = true) },
+                    onGameClick = { game ->
+                        catalogViewModel.controller.openGameSongs(game.slug)
+                        showBrowseGames = false
+                    },
+                ),
+            modifier = modifier,
+        )
+    } else {
+        SongsBrowserScreen(
+            state = catalogState,
+            callbacks =
+                rememberSongsCallbacks(
+                    viewModel = catalogViewModel,
+                    onBrowseGames = { showBrowseGames = true },
+                ),
+            modifier = modifier,
+        )
+    }
+}
+
+private fun rememberSongsCallbacks(
+    viewModel: CatalogViewModel,
+    onBrowseGames: () -> Unit,
+): SongsBrowserCallbacks =
     SongsBrowserCallbacks(
         onQueryTextChange = viewModel.controller::updateSongQueryText,
         onUpdateFilters = viewModel.controller::updateSongFilters,
@@ -616,4 +638,5 @@ private fun rememberSongsCallbacks(viewModel: CatalogViewModel): SongsBrowserCal
         onSelectSong = viewModel.controller::selectSong,
         onClearSelectedSong = viewModel.controller::clearSelectedSong,
         onSelectChart = viewModel.controller::selectChart,
+        onBrowseGames = onBrowseGames,
     )
