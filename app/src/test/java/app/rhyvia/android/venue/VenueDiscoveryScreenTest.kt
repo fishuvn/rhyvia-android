@@ -286,6 +286,18 @@ class VenueDiscoveryScreenTest {
         )
 
     @Test
+    fun `local map badges handle counts unknown and overflow and leave base map images alone`() {
+        listOf("0", "4", "99", "125", "999+", "?").forEach { label ->
+            val image = checkNotNull(CabinetBadgeImage.draw("rhyvia-cabinet:#0E1117:$label"))
+            assertThat(image.width).isGreaterThan(0)
+            assertThat(image.height).isGreaterThan(0)
+        }
+        assertThat(CabinetBadgeImage.draw("other:#FFFFFF:1")).isNull()
+        assertThat(CabinetBadgeImage.draw("rhyvia-cabinet:invalid:1")).isNull()
+        assertThat(CabinetBadgeImage.draw("rhyvia-cabinet:#FFFFFF:10000")).isNull()
+    }
+
+    @Test
     fun `initial map covers both Long Bien venues at compact width without a location fix`() {
         val halfWidth = 160.0 * 360 / (512.0 * 2.0.pow(INITIAL_MAP_ZOOM))
         assertThat(INITIAL_MAP_ZOOM).isAtLeast(10.0)

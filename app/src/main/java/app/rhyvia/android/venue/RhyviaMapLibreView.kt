@@ -55,7 +55,6 @@ internal const val INITIAL_MAP_LAT = 21.0285
 internal const val INITIAL_MAP_LNG = 105.8542
 internal const val INITIAL_MAP_ZOOM = 11.0
 private const val CAMERA_BOUNDS_PADDING_PX = 96
-private val MARKER_TEXT_FONTS = arrayOf("Noto Sans Regular")
 
 @Suppress("LongMethod", "LongParameterList")
 @Composable
@@ -225,6 +224,9 @@ private fun configureMapInstance(
     onSelect: (ClusterMarker?) -> Unit,
     onViewport: (MapViewportSnapshot) -> Unit,
 ) {
+    mapView.addOnStyleImageMissingListener { id ->
+        CabinetBadgeImage.draw(id)?.let { image -> map.style?.addImage(id, image) }
+    }
     map.uiSettings.isAttributionEnabled = true
     map.uiSettings.isLogoEnabled = true
     map.uiSettings.isCompassEnabled = true
@@ -342,12 +344,9 @@ private fun addClusterLayers(style: Style) {
         SymbolLayer(LAYER_CLUSTER_LABEL, SOURCE_MARKERS)
             .withFilter(clusterFilter)
             .withProperties(
-                PropertyFactory.textField(Expression.get("badgeLabel")),
-                PropertyFactory.textFont(MARKER_TEXT_FONTS),
-                PropertyFactory.textSize(Expression.get("textSize")),
-                PropertyFactory.textColor(Expression.get("textColor")),
-                PropertyFactory.textAllowOverlap(true),
-                PropertyFactory.textIgnorePlacement(true),
+                PropertyFactory.iconImage(CabinetBadgeImage.imageName()),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
             ),
     )
 }
@@ -388,12 +387,9 @@ private fun addVenueLayers(
         SymbolLayer(LAYER_VENUE_LABEL, SOURCE_MARKERS)
             .withFilter(venueFilter)
             .withProperties(
-                PropertyFactory.textField(Expression.get("badgeLabel")),
-                PropertyFactory.textFont(MARKER_TEXT_FONTS),
-                PropertyFactory.textSize(Expression.get("textSize")),
-                PropertyFactory.textColor(Expression.get("textColor")),
-                PropertyFactory.textAllowOverlap(true),
-                PropertyFactory.textIgnorePlacement(true),
+                PropertyFactory.iconImage(CabinetBadgeImage.imageName()),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
             ),
     )
 }
