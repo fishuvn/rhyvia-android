@@ -71,12 +71,21 @@ jobs:
           set -euo pipefail
           MANAGER="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$MANAGER/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | "$MANAGER/avdmanager" create avd -n arcadeQA -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$MANAGER/avdmanager" create avd -n arcadeQA -p "$ANDROID_AVD_HOME/arcadeQA.avd" -k "system-images;android-35;google_apis;x86_64" -d pixel_6
           if [ ! -w /dev/kvm ] && [ -c /dev/kvm ]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          emulator -avd arcadeQA -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          if [ ! -f "$ANDROID_AVD_HOME/arcadeQA.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/arcadeQA.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/arcadeQA.avd" > "$ANDROID_AVD_HOME/arcadeQA.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd arcadeQA -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 160 adb wait-for-device || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           for attempt in {1..80}; do
