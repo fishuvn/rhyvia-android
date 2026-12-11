@@ -41,7 +41,6 @@ fun DiscoverySearch(
     onChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onClear: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val focus = LocalFocusManager.current
     val submit = {
@@ -69,13 +68,12 @@ fun DiscoverySearch(
                 IconButton(onClick = onClear) { Icon(Icons.Outlined.Clear, contentDescription = "Clear search") }
             }
         },
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = prompt },
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = prompt },
     )
 }
 
 @Composable
 fun <T> DiscoveryMenu(
-    title: String,
     options: List<T>,
     selected: T,
     label: (T) -> String,
@@ -86,7 +84,7 @@ fun <T> DiscoveryMenu(
     Box(modifier = modifier) {
         TextButton(
             onClick = { expanded = true },
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = title },
+            modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(
                 label(selected),

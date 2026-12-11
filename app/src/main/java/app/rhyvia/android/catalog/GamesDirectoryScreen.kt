@@ -122,7 +122,6 @@ private fun GamesSearchField(
 }
 
 @Composable
-private fun GamesStateBody@Composable
 private fun GamesStateBody(
     state: GamesLoadState,
     callbacks: GamesDirectoryCallbacks,
@@ -232,7 +231,6 @@ private fun GameDirectoryCard(
 }
 
 @Composable
-fun CatalogEmptyState(@Composable
 fun CatalogEmptyState(
     title: String,
     detail: String,

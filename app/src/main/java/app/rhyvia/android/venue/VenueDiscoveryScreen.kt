@@ -664,7 +664,6 @@ private fun ReturnToLocationButton(
 }
 
 @Composable
-private fun VenueActivePreviewHost@Composable
 private fun VenueActivePreviewHost(
     state: VenueDiscoveryUiState,
     activeGameNames: List<String>,

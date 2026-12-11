@@ -43,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -170,20 +172,18 @@ private fun ForumFilterHeader(
         modifier = Modifier.fillMaxWidth(),
     ) {
         DiscoveryMenu(
-            title = "Filter by topic",
             options = listOf(null) + state.categories.map { it.id },
             selected = state.selectedCategoryId,
             label = { id -> state.categories.firstOrNull { it.id == id }?.name ?: "All topics" },
             onSelect = callbacks.onSelectCategory,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = "Filter by topic" },
         )
         DiscoveryMenu(
-            title = "Sort discussions",
             options = ForumSortOption.entries,
             selected = state.sort,
             label = { it.label },
             onSelect = callbacks.onSelectSort,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = "Sort discussions" },
         )
     }
 }
@@ -218,7 +218,6 @@ private fun EmptyDiscussions(
 }
 
 @Composable
-private fun ForumThreadListBody@Composable
 private fun ForumThreadListBody(
     state: ForumUiState,
     callbacks: ForumCallbacks,

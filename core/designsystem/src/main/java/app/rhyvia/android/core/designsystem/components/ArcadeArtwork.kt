@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,25 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-
-enum class ArcadeScene(
-    val ink: Color,
-    val flare: Color,
-    val highlight: Color,
-    val icon: ImageVector,
-) {
-    MAP(Color(0xFF1E1752), Color(0xFF6636FA), Color(0xFF3DFFDB), Icons.Filled.LocationOn),
-    SONGS(Color(0xFF3D0D61), Color(0xFFF71985), Color(0xFFFFE33B), Icons.Filled.MusicNote),
-    COMMUNITY(Color(0xFF0A2959), Color(0xFF1461FC), Color(0xFF3DFFDB), Icons.Filled.Forum),
-    PROFILE(Color(0xFF450F36), Color(0xFFFF4542), Color(0xFFFFE33B), Icons.Filled.SportsEsports),
-}
 
 fun Modifier.arcadeBackdrop(scene: ArcadeScene): Modifier =
     background(

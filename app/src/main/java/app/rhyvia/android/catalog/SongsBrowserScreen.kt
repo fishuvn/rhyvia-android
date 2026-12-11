@@ -264,12 +264,11 @@ private fun SongsHeaderRow(
     ) {
         Text("Songs", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
         DiscoveryMenu(
-            title = "Sort songs",
             options = SongSortOption.entries,
             selected = activeSort,
             label = { it.displayLabel },
             onSelect = onSelectSort,
-            modifier = Modifier.widthIn(max = 156.dp),
+            modifier = Modifier.widthIn(max = 156.dp).semantics { contentDescription = "Sort songs" },
         )
         IconButton(onClick = onOpenFilters) {
             Icon(Icons.Outlined.Tune, contentDescription = "Open song filters")
@@ -278,7 +277,6 @@ private fun SongsHeaderRow(
 }
 
 @Composable
-private fun SongsStateListBody@Composable
 private fun SongsStateListBody(
     songsState: SongsLoadState,
     callbacks: SongsBrowserCallbacks,
