@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RHYVIA_SOURCE_COMMIT: 'f325291ca4d04ab3c94c840e1ecfe8800042589b'
-      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-f325291.apk'
+      RHYVIA_SOURCE_COMMIT: '583ad15cc0d64b72a396f0dcd6e441a0b5e66c1b'
+      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-583ad15.apk'
     steps:
       - name: Check out the verified app commit
         uses: actions/checkout@v4
@@ -73,24 +73,27 @@ jobs:
           mkdir -p rhyvia-encrypted
           cat > rhinvia-recipient.pem <<'RHYVIA_RECIPIENT_CERTIFICATE'
           -----BEGIN CERTIFICATE-----
-          MIID4TCCAkmgAwIBAgIJAL7jSavWB2BfMA0GCSqGSIb3DQEBCwUAMDAxLjAsBgNVBAMTJVJIWVZJ
-          QSBwcml2YXRlIHN0YWdpbmcgYnVpbGQgdHJhbnNmZXIwHhcNMjYxMjEwMDYxMzU4WhcNMjYxMjEz
-          MDYyMzU4WjAwMS4wLAYDVQQDEyVSSFlWSUEgcHJpdmF0ZSBzdGFnaW5nIGJ1aWxkIHRyYW5zZmVy
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA70aHC8Er4dtAbEHuV44K8vwcVklMv2YO
-          v+EKspI+1ceYo3FypFl2L8ePB0LVDaLVAczUh618djRnGQaz7t5jCsAJfk3Jy6dVvyI65pKGb0Hc
-          jC30/IDuhGDLi5vs+8IDFCDh1elP6XVgIQvL5Nw6JmVmraeR27zQU1TjEmBl8YKvziquFZ3J1Eu1
-          xKRh2BndbQpHiF852RjrK5LtN0gXfGyvWdmFe50l0RXuAAbh4+9kr3+zApQzBGr/d1Xgv8n+bOUb
-          5kwtX/rMFOGycDD0pIowDpPTuJXFNEp/jufkv7vLEhZeOcsQ9RFA6CRU7L2kHnLQ1SsNuycxOUCK
-          fuy0yaj1bIN+Ad7c4L50zGF4CRq/49ZoCKTiCUXwHPAFfJyYVaKnrqNWHDtuFA0Eo2Cn/on2/wMi
-          /9LRW6u+UH3m3LcxLLIhFYEN7AL2bRUsYqp4NBh3/z/woD3/hTSmo5f+o/W2v+waB65dYjRyp88K
-          Vmv85cSmMCJL+d+1hZg0+EXJAgMBAAEwDQYJKoZIhvcNAQELBQADggGBALe+Iydi505HvTLq5arE
-          1vcl9QLvUmnPNQzeC6ayYy0usWnO2g/JLRhZP/o/UApJ8FSRqcKD2w6ypBjx83ONjWtQrf03S071
-          byYHh6X9BD34YYbY5fKFVTxI2dFHyz5ip826OWmBry0J4IVQs+qc3lklyPZykovPzfKrJrOkStai
-          0krvtyPikMURotCyIGifCSS71Or/shElbfdvRsREHBS4ovVlf97UpEo6iX0MguQzXGqkrB0ivONr
-          pAGANVFGn87fH9qv/e1PifD+Z/Al3KppKAw3rTHivV8zPpHTfuK1YtWU+bJ7knhtPUq38A1rTg6d
-          aOOPRXgYoTBWaWu71tsZD0S0N4QS09eztH5y4p6GlQpHs9OmdDtk9n7ZKzG8JjeWNr5y/sBaFjTo
-          DwXYQVjalofYSPTKM22M2eBiOEJJ54cnfnr4FDvCVq3XVAHO74sCXz3nuYdljzgZrySSg2FWa6nJ
-          6zSRfhQG62S6b5E01EWMwoajezsiXjc+nBOGLg==
+          MIIDxjCCAi6gAwIBAgIIWojUQ3taA4YwDQYJKoZIhvcNAQELBQAwIzEhMB8GA1UE
+          AxMYUkhZVklBIHN0YWdpbmcgdHJhbnNwb3J0MB4XDTI2MTIxMTA3NTM1NVoXDTI2
+          MTIxNDA4MDM1NVowIzEhMB8GA1UEAxMYUkhZVklBIHN0YWdpbmcgdHJhbnNwb3J0
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA0YzOfZXOmuamkl7xV3F+
+          iByoaDknZmScnnCwkESI9TtGeeE/A5VAPwnOhJp0LLYAHnBvWStEFqZRy27fSARs
+          3XbsNYQJ77KvT/U6jp5IrsHCnHNl+H9u70VDl86QlKIb9fQlltZ2YckYLV2gDJ0I
+          F0lCuZYI5cViuoFbZpl0rHRbEuZ3Zc9GKnV8rcJGHGG0nyankHfws+/52n/G/P8h
+          4RbtOHYypa7wMwfelihuqQRc3jvQRsMUGKMozIUO8rt+15A7k9YY+H1YpKGHpXXO
+          q/Dufjn+1m40ZwVf2WH7IjmmQkX9Qb1AAnPgXAmH2H2e+SU1AuiIt3Tf1ssT7dz8
+          5brVEzB1yVG3nWY+tP70LonTFcr/jXEm+5yNglmVfIJSgjoFWkTzXU+8svPFalu9
+          kT0NJGmjWVn4ZsdGRzXZ9cfhBNIBKmkqLVhuztVB7Z1dPNf6KWcADjSid3290rv2
+          hm3oVrDCmCP4VRwn0/5QZgVSQLlyZ14w3j5PLB5f2NP1AgMBAAEwDQYJKoZIhvcN
+          AQELBQADggGBAEoX2jbNqwobj51q7Zq1f+f9WEgt6YjAKuR8MabwugJHMS5Hi+hB
+          GAroH+I0Y6SZlPBeiioAVg1H9T/EvQdMgg1nqdFIYPlBONhzxoYaU6a2SCviuNlO
+          QbV4AOdERZCdTvJJBuumepmCuXDvUpbNy1D4mRQaeBDOwps57mEHHSAE+eFD6pFK
+          9XJ6a08avmzWyCdV8fBG2lc/OiXgczlY7zMbIZ0W4OMzZLFnEXunadP88spHJd1i
+          noyLQFhwBH7JsANCSns4juj2yLNSh5O2AoPcMyOBMT8QXajdHeTwRnLDU5wXB7kd
+          GpLKs4iQPyXby6pFo4GmnOHnoX2v1LdsiZ0gCBXVac65ofCFc4Lcr3cDSHSYERCZ
+          //aB/j1YiSkGF56bLWlqwxXiOfPWxFMO9UQgv+q1jF+mltZ1knGu9Mw6MUcPR4UK
+          wcdCF+Q6h4rD1ZhBZVxus6zocB8dEUD/tYApexx/HgGdwwlSeCCbiC6a2sXcXdGc
+          mvl2WU/lhNPyVA==
           -----END CERTIFICATE-----
           RHYVIA_RECIPIENT_CERTIFICATE
           openssl smime -encrypt -binary -aes256 -outform DER \
@@ -101,8 +104,91 @@ jobs:
       - name: Upload the encrypted package
         uses: actions/upload-artifact@v4
         with:
-          name: 'rhyvia-android-staging-f325291-encrypted'
+          name: 'rhyvia-android-staging-583ad15-encrypted'
           path: ${{ runner.temp }}/rhyvia-encrypted/
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+  verify:
+    name: Lint, Static Analysis, Unit Tests, Debug Build & ABI/ELF Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: '583ad15cc0d64b72a396f0dcd6e441a0b5e66c1b'
+          persist-credentials: false
+      - name: Confirm design revision
+        run: test "$(git rev-parse HEAD)" = '583ad15cc0d64b72a396f0dcd6e441a0b5e66c1b'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure Android SDK and accept licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK_ROOT" ]]; then
+            echo "ERROR: Android SDK root not found at '$SDK_ROOT'." >&2
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          if [[ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "ERROR: Android sdkmanager not found under '$SDK_ROOT/cmdline-tools'." >&2
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Using ANDROID_HOME=$SDK_ROOT"
+          echo "Using sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "build-tools;36.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list_installed
+
+      - name: Set up pinned Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Guard against prohibited dependencies & secrets
+        run: |
+          if grep -rnE "androidx\.security:security-crypto|service_role|ACCESS_BACKGROUND_LOCATION" app/ core/ gradle/; then
+            echo "Prohibited dependency, permission, or secret marker detected." >&2
+            exit 1
+          fi
+
+      - name: Format & Static Analysis (ktlint + detekt)
+        run: gradle ktlintCheck detekt --continue
+
+      - name: Android Lint (devDebug)
+        run: gradle :app:lintDevDebug
+
+      - name: Unit Tests (all modules)
+        run: gradle testDevDebugUnitTest testDebugUnitTest
+
+      - name: Build Debug APK
+        run: gradle :app:assembleDevDebug
+
+      - name: Inspect Native .so ABIs (4 ABIs) & 16 KB ELF Page Alignment
+        run: |
+          chmod +x scripts/check_elf_alignment.sh
+          ./scripts/check_elf_alignment.sh app/build/outputs/apk/dev/debug/app-dev-debug.apk --debug
