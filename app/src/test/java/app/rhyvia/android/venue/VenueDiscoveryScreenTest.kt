@@ -5,7 +5,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import app.rhyvia.android.core.designsystem.theme.RhyviaTheme
 import app.rhyvia.android.core.model.AppError
 import app.rhyvia.android.core.model.CabinetClusterEngine
@@ -148,7 +152,10 @@ class VenueDiscoveryScreenTest {
                     games = games,
                     callbacks =
                         noopCallbacks(
-                            onToggleGame = { toggledGame = it },
+                            onToggleGame = {
+                                toggledGame = it
+                                uiState = uiState.copy(selectedGameSlugs = listOf(it))
+                            },
                             onSetViewMode = { uiState = uiState.copy(viewMode = it) },
                             onSelectVenue = { venue ->
                                 uiState = uiState.copy(selectedVenueId = venue.id, selectedClusterId = null)
@@ -171,9 +178,14 @@ class VenueDiscoveryScreenTest {
 
         composeRule.onNodeWithContentDescription("Filter arcades").performClick()
         composeRule.onNodeWithText("Minimum cabinets").assertIsDisplayed()
-        composeRule.onNodeWithText("maimai DX").performScrollTo().performClick()
-        composeRule.onNodeWithText("Done").performClick()
+        val firstGame = composeRule.onNodeWithText("maimai DX")
+        firstGame.performScrollTo().assertIsDisplayed().assertIsOff()
+        firstGame.performSemanticsAction(SemanticsActions.OnClick)
+        firstGame.assertIsOn()
         assertThat(toggledGame).isEqualTo("maimai-dx")
+        composeRule.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("Map filters").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Edit active filters").assertIsDisplayed()
 
         composeRule.onNodeWithText("AEON Arcade 4F").performClick()
         composeRule.onNodeWithContentDescription("Inventory unconfirmed").assertIsDisplayed()
