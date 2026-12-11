@@ -3,9 +3,13 @@ package app.rhyvia.android.venue
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,39 +17,55 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rhyvia.android.contributions.CabinetConfirmState
+import app.rhyvia.android.core.designsystem.components.ArcadeScene
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
+import app.rhyvia.android.core.designsystem.components.arcadeBackdrop
 import app.rhyvia.android.core.model.CanonicalErrorCode
 import app.rhyvia.android.core.model.Game
 import app.rhyvia.android.core.model.VenueStatusFilter
@@ -78,6 +98,7 @@ fun VenueDiscoveryScreen(
     },
 ) {
     val permissionLauncher = rememberLocationPermissionLauncher(callbacks)
+    var showingFilters by rememberSaveable { mutableStateOf(false) }
     val gameNameMap = games.associate { it.slug.lowercase() to it.shortName }
     val activeGameNames = state.selectedGameSlugs.map { slug -> gameNameMap[slug.lowercase()] ?: slug }
 
@@ -98,8 +119,11 @@ fun VenueDiscoveryScreen(
                 )
             },
             onRefresh = callbacks.onRefresh,
+            onFilters = { showingFilters = true },
         )
-        VenueFilterStrip(state = state, games = games, callbacks = callbacks)
+        if (showingFilters) {
+            ArcadeFilters(state, games, callbacks) { showingFilters = false }
+        }
         VenueStatusBanners(state = state, onRetry = callbacks.onRefresh)
         VenueDiscoveryBody(
             state = state,
@@ -180,38 +204,44 @@ private fun VenueDiscoveryTopBar(
     onToggleViewMode: () -> Unit,
     onLocateClick: () -> Unit,
     onRefresh: () -> Unit,
+    onFilters: () -> Unit,
 ) {
-    Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Text(
-                    text = "Arcade Map",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                val summary = venueHeaderSummary(state)
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            VenueTopBarActions(
-                state = state,
-                onLocateClick = onLocateClick,
-                onRefresh = onRefresh,
-                onToggleViewMode = onToggleViewMode,
-            )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().arcadeBackdrop(ArcadeScene.MAP).padding(12.dp)) {
+        val actions: @Composable () -> Unit = {
+            VenueTopBarActions(state, onLocateClick, onRefresh, onToggleViewMode, onFilters)
         }
+        if (maxWidth < 346.dp || LocalDensity.current.fontScale > 1.15f) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MapTitle(state)
+                actions()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MapTitle(state, Modifier.weight(1f))
+                actions()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapTitle(
+    state: VenueDiscoveryUiState,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(
+            text = "Arcade Map",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Black,
+            fontStyle = FontStyle.Italic,
+            color = Color.White,
+        )
+        Text(
+            text = venueHeaderSummary(state),
+            style = MaterialTheme.typography.labelMedium,
+            color = ArcadeScene.MAP.highlight,
+        )
     }
 }
 
@@ -221,148 +251,126 @@ private fun VenueTopBarActions(
     onLocateClick: () -> Unit,
     onRefresh: () -> Unit,
     onToggleViewMode: () -> Unit,
+    onFilters: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(
-            onClick = onLocateClick,
-            enabled = !state.isLocating,
-            modifier = Modifier.size(48.dp),
-        ) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.background(Color.Black.copy(alpha = 0.44f), CircleShape),
+    ) {
+        IconButton(onClick = onFilters) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = if (state.hasActiveFilters) "Edit active filters" else "Filter arcades",
+                tint = if (state.hasActiveFilters) ArcadeScene.MAP.highlight else Color.White,
+            )
+        }
+        IconButton(onClick = onRefresh, enabled = !state.isLoading && !state.isUnconfigured) {
+            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh venues", tint = Color.White)
+        }
+        IconButton(onClick = onLocateClick, enabled = !state.isLocating) {
             if (state.isLocating) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White)
             } else {
-                Icon(imageVector = Icons.Outlined.MyLocation, contentDescription = "Locate Me")
+                Icon(Icons.Outlined.MyLocation, contentDescription = "Locate Me", tint = Color.White)
             }
         }
+        val isMap = state.viewMode == DiscoveryViewMode.MAP
         IconButton(
-            onClick = onRefresh,
-            enabled = !state.isLoading && !state.isUnconfigured,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(imageVector = Icons.Outlined.Refresh, contentDescription = "Refresh venues")
-        }
-        OutlinedButton(
             onClick = onToggleViewMode,
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.background(ArcadeScene.MAP.highlight, CircleShape),
         ) {
-            val isMap = state.viewMode == DiscoveryViewMode.MAP
             Icon(
                 imageVector = if (isMap) Icons.AutoMirrored.Outlined.List else Icons.Outlined.Map,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                contentDescription = if (isMap) "Show venue list" else "Show map",
+                tint = ArcadeScene.MAP.ink,
             )
-            Text(if (isMap) " List" else " Map")
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VenueFilterStrip(
+private fun ArcadeFilters(
     state: VenueDiscoveryUiState,
     games: List<Game>,
     callbacks: VenueDiscoveryCallbacks,
+    onDone: () -> Unit,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    ModalBottomSheet(
+        onDismissRequest = onDone,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        GameFilterChipsRow(
-            games = games,
-            selectedGameSlugs = state.selectedGameSlugs,
-            onToggleGame = callbacks.onToggleGame,
-        )
-        InventoryFilterChipsRow(
-            state = state,
-            callbacks = callbacks,
-        )
-    }
-}
-
-@Composable
-private fun GameFilterChipsRow(
-    games: List<Game>,
-    selectedGameSlugs: List<String>,
-    onToggleGame: (String) -> Unit,
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(games, key = { it.slug }) { game ->
-            val selected = selectedGameSlugs.contains(game.slug.lowercase())
-            FilterChip(
-                selected = selected,
-                onClick = { onToggleGame(game.slug) },
-                label = { Text(game.shortName) },
-                trailingIcon =
-                    if (selected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "Remove ${game.shortName} filter",
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Text("Map filters", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = callbacks.onClearFilters, enabled = state.hasActiveFilters) { Text("Reset") }
+            Button(onClick = onDone) { Text("Done") }
         }
-    }
-}
-
-@Composable
-private fun InventoryFilterChipsRow(
-    state: VenueDiscoveryUiState,
-    callbacks: VenueDiscoveryCallbacks,
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item {
-            FilterChip(
-                selected = state.verifiedOnly,
-                onClick = callbacks.onToggleVerifiedOnly,
-                label = { Text("Verified only") },
-            )
-        }
-        item {
-            FilterChip(
-                selected = state.workingOnly,
-                onClick = callbacks.onToggleWorkingOnly,
-                label = { Text("Working only") },
-            )
-        }
-        item {
-            val nextMin =
-                MIN_CABINET_CHOICES[
-                    (MIN_CABINET_CHOICES.indexOf(state.minCabinets) + 1) % MIN_CABINET_CHOICES.size,
-                ]
-            FilterChip(
-                selected = state.minCabinets > 0,
-                onClick = { callbacks.onUpdateMinCabinets(nextMin) },
-                label = {
-                    Text(if (state.minCabinets > 0) "${state.minCabinets}+ cabs" else "Min cabs")
-                },
-            )
-        }
-        item {
-            val statuses = VenueStatusFilter.entries
-            val nextStatus = statuses[(statuses.indexOf(state.statusFilter) + 1) % statuses.size]
-            FilterChip(
-                selected = state.statusFilter != VenueStatusFilter.OPEN_AND_TEMP_CLOSED,
-                onClick = { callbacks.onUpdateStatusFilter(nextStatus) },
-                label = { Text(state.statusFilter.label) },
-            )
-        }
-        if (state.hasActiveFilters) {
+        LazyColumn(contentPadding = PaddingValues(16.dp)) {
             item {
-                TextButton(onClick = callbacks.onClearFilters) {
-                    Text("Clear filters")
+                InventoryFilters(state, callbacks)
+                Text(
+                    "Rhythm games",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            items(games, key = { it.slug }) { game ->
+                val selected = game.slug.lowercase() in state.selectedGameSlugs
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = selected, role = Role.Checkbox) { callbacks.onToggleGame(game.slug) }
+                            .heightIn(min = 52.dp),
+                ) {
+                    Text(game.name, modifier = Modifier.weight(1f))
+                    Checkbox(checked = selected, onCheckedChange = null)
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InventoryFilters(
+    state: VenueDiscoveryUiState,
+    callbacks: VenueDiscoveryCallbacks,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = state.verifiedOnly,
+            onClick = callbacks.onToggleVerifiedOnly,
+            label = { Text("Verified only") },
+        )
+        FilterChip(
+            selected = state.workingOnly,
+            onClick = callbacks.onToggleWorkingOnly,
+            label = { Text("Working only") },
+        )
+    }
+    Text("Minimum cabinets", style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MIN_CABINET_CHOICES.forEach { count ->
+            FilterChip(
+                selected = state.minCabinets == count,
+                onClick = { callbacks.onUpdateMinCabinets(count) },
+                label = { Text(if (count == 0) "Any" else "$count+") },
+            )
+        }
+    }
+    Text("Venue status", style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        VenueStatusFilter.entries.forEach { status ->
+            FilterChip(
+                selected = state.statusFilter == status,
+                onClick = { callbacks.onUpdateStatusFilter(status) },
+                label = { Text(status.label) },
+            )
         }
     }
 }
@@ -433,10 +441,10 @@ private fun VenueMapContentRegion(
     val hasPreviewOpen = state.selectedVenue != null || state.selectedCluster != null
     Box(modifier = modifier.fillMaxWidth()) {
         mapContent(Modifier.fillMaxSize())
-        if (state.userLocation != null && !hasPreviewOpen) {
+        if (state.userLocation != null && !hasPreviewOpen && state.qualifyingVenues.isNotEmpty()) {
             ReturnToLocationButton(
                 onClick = callbacks.onReturnToUserLocation,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 44.dp),
             )
         }
         if (hasPreviewOpen) {
@@ -464,6 +472,7 @@ private fun VenueMapContentRegion(
 }
 
 private fun venueHeaderSummary(state: VenueDiscoveryUiState): String {
+    if (state.isUnconfigured) return "Venue search unavailable"
     if (state.isLoading && !state.hasLoadedOnce) return "Loading venues in this area..."
     if (state.error != null && state.qualifyingVenues.isEmpty()) return "Unable to load venues"
     return buildString {
@@ -649,23 +658,13 @@ private fun ReturnToLocationButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier =
-            modifier
-                .heightIn(min = 48.dp)
-                .semantics { contentDescription = "Return map to my location" },
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.MyLocation,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Text("  My location")
+    FilledTonalIconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
+        Icon(Icons.Outlined.MyLocation, contentDescription = "Return map to my location")
     }
 }
 
 @Composable
+private fun VenueActivePreviewHost@Composable
 private fun VenueActivePreviewHost(
     state: VenueDiscoveryUiState,
     activeGameNames: List<String>,

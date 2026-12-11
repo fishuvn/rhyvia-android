@@ -106,6 +106,7 @@ private data class ShellRoutingState(
 )
 
 private data class ShellRoutingCallbacks(
+    val onOpenProfile: () -> Unit,
     val onOpenDeepLink: (RhyviaDeepLink) -> Unit,
     val onVenueSlugConsumed: () -> Unit,
     val onProfileTabConsumed: () -> Unit,
@@ -181,6 +182,10 @@ fun RhyviaAdaptiveShell(
         )
     val routingCallbacks =
         ShellRoutingCallbacks(
+            onOpenProfile = {
+                pendingProfileTab = null
+                selected = TopLevelDestination.PROFILE
+            },
             onOpenDeepLink = handleDeepLink,
             onVenueSlugConsumed = { pendingVenueSlug = null },
             onProfileTabConsumed = { pendingProfileTab = null },
@@ -237,7 +242,7 @@ private fun RhyviaNavigationFrame(
                 item(
                     selected = selected == destination,
                     onClick = { onSelectDestination(destination) },
-                    icon = { Icon(imageVector = destination.icon, contentDescription = destination.label) },
+                    icon = { Icon(imageVector = destination.icon, contentDescription = null) },
                     label = { Text(destination.label) },
                 )
             }
@@ -275,6 +280,7 @@ private fun RhyviaDestinationContent(
             )
         TopLevelDestination.COMMUNITY ->
             ForumRoute(
+                onSignIn = if (routing.isAuthenticated) null else callbacks.onOpenProfile,
                 forumViewModel = forumViewModel,
                 modifier = modifier,
             )
@@ -289,6 +295,7 @@ private fun RhyviaDestinationContent(
 
 @Composable
 private fun ForumRoute(
+    onSignIn: (() -> Unit)?,
     forumViewModel: ForumViewModel,
     modifier: Modifier = Modifier,
     moderationViewModel: ModerationViewModel = hiltViewModel(),
@@ -297,6 +304,7 @@ private fun ForumRoute(
     val modState by moderationViewModel.uiState.collectAsStateWithLifecycle()
     ForumScreen(
         state = forumState,
+        onSignIn = onSignIn,
         callbacks =
             ForumCallbacks(
                 onRefresh = forumViewModel::refreshThreads,

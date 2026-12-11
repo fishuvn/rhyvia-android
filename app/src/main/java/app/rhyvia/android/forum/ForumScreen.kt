@@ -1,5 +1,6 @@
 package app.rhyvia.android.forum
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,16 +11,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,15 +37,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.rhyvia.android.core.designsystem.components.ArcadeBanner
+import app.rhyvia.android.core.designsystem.components.ArcadeScene
+import app.rhyvia.android.core.designsystem.components.DiscoveryMenu
+import app.rhyvia.android.core.designsystem.components.DiscoverySearch
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.AbuseReportTargetType
-import app.rhyvia.android.core.model.ForumCategory
 import app.rhyvia.android.core.model.ForumPostItem
 import app.rhyvia.android.core.model.ForumReplyDraft
 import app.rhyvia.android.core.model.ForumSortOption
@@ -51,10 +65,12 @@ fun ForumScreen(
     state: ForumUiState,
     callbacks: ForumCallbacks,
     modifier: Modifier = Modifier,
+    onSignIn: (() -> Unit)? = null,
 ) {
     var showNewThreadDialog by remember { mutableStateOf(false) }
 
     if (state.activeDetail != null) {
+        BackHandler(onBack = callbacks.onCloseThread)
         ForumThreadDetailScreen(
             detail = state.activeDetail,
             replyDraft = state.replyDraft,
@@ -66,6 +82,7 @@ fun ForumScreen(
         ForumDiscoveryScreen(
             state = state,
             callbacks = callbacks,
+            onSignIn = onSignIn,
             onOpenNewThread = {
                 val defaultCat = state.selectedCategoryId ?: state.categories.firstOrNull()?.id.orEmpty()
                 callbacks.onStartThreadDraft(defaultCat)
@@ -90,6 +107,7 @@ fun ForumScreen(
 private fun ForumDiscoveryScreen(
     state: ForumUiState,
     callbacks: ForumCallbacks,
+    onSignIn: (() -> Unit)?,
     onOpenNewThread: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,17 +120,23 @@ private fun ForumDiscoveryScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = "Community Forum",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Button(
-                onClick = onOpenNewThread,
-                enabled = !callbacks.accountSafety.isBanned,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text("New Thread")
+            Text("Community", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = callbacks.onRefresh) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh discussions")
+            }
+        }
+        if (!callbacks.accountSafety.isBanned) {
+            val title = if (onSignIn == null) "New thread" else "Join in"
+            val action = onSignIn ?: onOpenNewThread
+            if (LocalConfiguration.current.screenHeightDp < 620 || LocalDensity.current.fontScale > 1.5f) {
+                TextButton(onClick = action) { Text(if (onSignIn == null) title else "Sign in to post") }
+            } else {
+                ArcadeBanner(
+                    scene = ArcadeScene.COMMUNITY,
+                    title = title,
+                    detail = if (onSignIn == null) "Start a discussion" else "Sign in to post or reply",
+                    onClick = action,
+                )
             }
         }
         callbacks.accountSafety.restrictionBanner?.let { banner ->
@@ -129,62 +153,72 @@ private fun ForumFilterHeader(
     state: ForumUiState,
     callbacks: ForumCallbacks,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = callbacks.onSearchQueryChange,
-            label = { Text("Search discussions") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        CategoryChipsRow(
-            categories = state.categories,
-            selectedCategoryId = state.selectedCategoryId,
-            onSelectCategory = callbacks.onSelectCategory,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        ) {
-            ForumSortOption.entries.forEach { option ->
-                FilterChip(
-                    selected = state.sort == option,
-                    onClick = { callbacks.onSelectSort(option) },
-                    label = { Text(option.label) },
-                )
-            }
-            TextButton(onClick = callbacks.onRefresh) { Text("Refresh") }
-        }
-    }
-}
-
-@Composable
-private fun CategoryChipsRow(
-    categories: List<ForumCategory>,
-    selectedCategoryId: String?,
-    onSelectCategory: (String?) -> Unit,
-) {
+    var draft by rememberSaveable(state.searchQuery) { mutableStateOf(state.searchQuery) }
+    DiscoverySearch(
+        value = draft,
+        prompt = "Search discussions",
+        onChange = { draft = it },
+        onSubmit = { callbacks.onSearchQueryChange(draft) },
+        onClear = {
+            draft = ""
+            callbacks.onSearchQueryChange("")
+        },
+    )
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        FilterChip(
-            selected = selectedCategoryId == null,
-            onClick = { onSelectCategory(null) },
-            label = { Text("All") },
+        DiscoveryMenu(
+            title = "Filter by topic",
+            options = listOf(null) + state.categories.map { it.id },
+            selected = state.selectedCategoryId,
+            label = { id -> state.categories.firstOrNull { it.id == id }?.name ?: "All topics" },
+            onSelect = callbacks.onSelectCategory,
+            modifier = Modifier.weight(1f, fill = false),
         )
-        categories.forEach { cat ->
-            FilterChip(
-                selected = selectedCategoryId == cat.id,
-                onClick = { onSelectCategory(cat.id) },
-                label = { Text(cat.name) },
-            )
+        DiscoveryMenu(
+            title = "Sort discussions",
+            options = ForumSortOption.entries,
+            selected = state.sort,
+            label = { it.label },
+            onSelect = callbacks.onSelectSort,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+}
+
+@Composable
+private fun EmptyDiscussions(
+    state: ForumUiState,
+    callbacks: ForumCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val searching = state.searchQuery.isNotBlank()
+    val filtered = searching || state.selectedCategoryId != null
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+    ) {
+        Icon(Icons.Outlined.Forum, contentDescription = null, modifier = Modifier.size(44.dp))
+        Text(if (filtered) "No matching threads" else "No threads yet", style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = if (filtered) "Try another topic or search." else "Be the first to share a tip or an arcade find.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (searching) {
+            OutlinedButton(onClick = { callbacks.onSearchQueryChange("") }) { Text("Clear search") }
+        } else if (filtered) {
+            OutlinedButton(onClick = { callbacks.onSelectCategory(null) }) { Text("All topics") }
         }
     }
 }
 
 @Composable
+private fun ForumThreadListBody@Composable
 private fun ForumThreadListBody(
     state: ForumUiState,
     callbacks: ForumCallbacks,
@@ -199,12 +233,7 @@ private fun ForumThreadListBody(
                     OutlinedButton(onClick = callbacks.onRefresh) { Text("Retry") }
                 }
             }
-        state.threads.isEmpty() ->
-            Text(
-                text = "No discussions match your filter yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        state.threads.isEmpty() -> EmptyDiscussions(state, callbacks, modifier)
         else ->
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
                 items(state.threads, key = { it.id }) { thread ->

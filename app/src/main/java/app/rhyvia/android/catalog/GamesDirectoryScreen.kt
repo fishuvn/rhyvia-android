@@ -1,5 +1,6 @@
 package app.rhyvia.android.catalog
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,14 +10,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,8 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.rhyvia.android.core.designsystem.components.ArcadeRecord
+import app.rhyvia.android.core.designsystem.components.ArcadeScene
+import app.rhyvia.android.core.designsystem.components.DiscoverySearch
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.CanonicalGamesCatalog
@@ -47,6 +53,7 @@ fun GamesDirectoryScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
+    if (onBack != null) BackHandler(onBack = onBack)
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -105,27 +112,17 @@ private fun GamesSearchField(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    DiscoverySearch(
         value = searchQuery,
-        onValueChange = onSearchQueryChange,
-        singleLine = true,
-        label = { Text("Search rhythm games or publishers") },
-        leadingIcon = { Icon(imageVector = Icons.Outlined.Search, contentDescription = null) },
-        trailingIcon = {
-            if (searchQuery.isNotEmpty()) {
-                IconButton(
-                    onClick = { onSearchQueryChange("") },
-                    modifier = Modifier.semantics { contentDescription = "Clear game search" },
-                ) {
-                    Icon(imageVector = Icons.Outlined.Clear, contentDescription = null)
-                }
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
+        prompt = "Games or publishers",
+        onChange = onSearchQueryChange,
+        onSubmit = {},
+        onClear = { onSearchQueryChange("") },
     )
 }
 
 @Composable
+private fun GamesStateBody@Composable
 private fun GamesStateBody(
     state: GamesLoadState,
     callbacks: GamesDirectoryCallbacks,
@@ -210,43 +207,32 @@ private fun GameDirectoryCard(
                         "${game.name} by ${game.publisher}, level scale ${preset.levelScale}. Open songs."
                 }.clickable(role = Role.Button, onClick = onClick),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(16.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            ArcadeRecord(ArcadeScene.SONGS, diameter = 52.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                Text(game.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = game.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    game.publisher,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = game.shortName,
+                    text = "Level ${preset.levelScale} · ${preset.chartTypes.joinToString(", ")}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                text = "Publisher: ${game.publisher}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "Scale ${preset.levelScale} · Charts: ${preset.chartTypes.joinToString(", ")}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
         }
     }
 }
 
 @Composable
+fun CatalogEmptyState(@Composable
 fun CatalogEmptyState(
     title: String,
     detail: String,
@@ -257,11 +243,18 @@ fun CatalogEmptyState(
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.fillMaxWidth().padding(24.dp),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
     ) {
-        StatusPill(label = title, tone = StatusTone.WARNING)
+        Icon(
+            imageVector = Icons.Outlined.LibraryMusic,
+            contentDescription = null,
+            modifier = Modifier.size(44.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(title, style = MaterialTheme.typography.titleLarge)
         Text(
             text = detail,
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -280,7 +273,7 @@ fun CatalogErrorState(
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.fillMaxWidth().padding(24.dp),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
     ) {
         StatusPill(label = "Unable to load catalog", tone = StatusTone.CRITICAL)
         Text(

@@ -102,4 +102,26 @@ class SongsBrowseGamesFlowTest {
         composeRule.onNodeWithText("Game: maimai-dx").assertIsDisplayed()
         composeRule.onNodeWithText("PANDORA PARADOXXX").assertIsDisplayed()
     }
+
+    @Test
+    fun `empty catalog keeps discovery and refresh accessible without warning about filters`() {
+        var opened = false
+        var refreshed = false
+        val callbacks = noopSongsCallbacks { opened = true }.copy(onRetry = { refreshed = true })
+        composeRule.setContent {
+            RhyviaTheme {
+                SongsBrowserScreen(
+                    state = sampleCatalogState().copy(songsState = SongsLoadState.Empty(hasActiveFilters = false)),
+                    callbacks = callbacks,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No songs yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear filters").assertDoesNotExist()
+        composeRule.onNodeWithText("Refresh").performClick()
+        composeRule.onNodeWithText("Browse Games").performClick()
+        assertThat(refreshed).isTrue()
+        assertThat(opened).isTrue()
+    }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.rhyvia.android.core.designsystem.theme.RhyviaTheme
 import app.rhyvia.android.core.model.AppError
 import app.rhyvia.android.core.model.CabinetClusterEngine
@@ -168,7 +169,10 @@ class VenueDiscoveryScreenTest {
         composeRule.onNodeWithText("2 venues · 1 unconfirmed").assertIsDisplayed()
         composeRule.onNodeWithText("Co-located venues").assertIsDisplayed()
 
-        composeRule.onNodeWithText("maimai").performClick()
+        composeRule.onNodeWithContentDescription("Filter arcades").performClick()
+        composeRule.onNodeWithText("Minimum cabinets").assertIsDisplayed()
+        composeRule.onNodeWithText("maimai DX").performScrollTo().performClick()
+        composeRule.onNodeWithText("Done").performClick()
         assertThat(toggledGame).isEqualTo("maimai-dx")
 
         composeRule.onNodeWithText("AEON Arcade 4F").performClick()
@@ -176,7 +180,7 @@ class VenueDiscoveryScreenTest {
         composeRule.onNodeWithText("Moderator verified").assertIsDisplayed()
         composeRule.onNodeWithText("Inventory confirmed").assertIsDisplayed()
 
-        composeRule.onNodeWithText("List", substring = true).performClick()
+        composeRule.onNodeWithContentDescription("Show venue list").performClick()
         composeRule.onNodeWithText("AEON Arcade 3F").assertIsDisplayed()
         composeRule.onNodeWithText("AEON Arcade 4F").assertIsDisplayed()
     }

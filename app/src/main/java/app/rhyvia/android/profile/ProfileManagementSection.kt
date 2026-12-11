@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rhyvia.android.core.auth.AuthCallbackOutcome
@@ -121,21 +123,26 @@ internal fun GuestSignInCard(
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
-            Text("Sign In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Sign In", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                text = "Sign in to view your inbox, manage preferences, submit arcade updates, and edit your profile.",
+                text = "Join discussions, report cabinet updates and see replies in your inbox.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isAuthConfigured) {
                 Button(
                     onClick = { onStartOAuthSignIn(OAuthProvider.DISCORD) },
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4A51D6),
+                            contentColor = Color.White,
+                        ),
                     enabled = !isExchanging,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text(OAuthProvider.DISCORD.label)
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { onStartOAuthSignIn(OAuthProvider.GOOGLE) },
                     enabled = !isExchanging,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

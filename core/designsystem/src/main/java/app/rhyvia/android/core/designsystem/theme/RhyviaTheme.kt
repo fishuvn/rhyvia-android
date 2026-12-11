@@ -16,6 +16,16 @@ private val RhyviaDaylightScheme =
     lightColorScheme(
         primary = RhyviaPalette.Terracotta,
         onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFDADE),
+        onPrimaryContainer = Color(0xFF6E0021),
+        secondaryContainer = Color(0xFFE7DEFF),
+        onSecondaryContainer = Color(0xFF4710AC),
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = Color(0xFFF9F8FF),
+        surfaceContainer = Color(0xFFF1EEFC),
+        surfaceContainerHigh = Color(0xFFECE8F8),
+        surfaceContainerHighest = Color(0xFFE8E4F6),
+        outlineVariant = Color(0xFFD7D1E8),
         secondary = RhyviaPalette.Cobalt,
         onSecondary = Color.White,
         tertiary = RhyviaPalette.Sage,
@@ -34,7 +44,17 @@ private val RhyviaDaylightScheme =
 private val RhyviaNightScheme =
     darkColorScheme(
         primary = RhyviaPalette.NightTerracotta,
-        onPrimary = Color(0xFF101318),
+        onPrimary = Color(0xFF310612),
+        primaryContainer = Color(0xFF5F1B33),
+        onPrimaryContainer = Color(0xFFFFDCE1),
+        secondaryContainer = Color(0xFF5532BB),
+        onSecondaryContainer = Color.White,
+        surfaceContainerLowest = Color(0xFF0D0C18),
+        surfaceContainerLow = Color(0xFF171528),
+        surfaceContainer = Color(0xFF1D1B30),
+        surfaceContainerHigh = Color(0xFF25223D),
+        surfaceContainerHighest = Color(0xFF2B2842),
+        outlineVariant = Color(0xFF494464),
         secondary = RhyviaPalette.NightCobalt,
         onSecondary = Color(0xFF101318),
         tertiary = RhyviaPalette.NightSage,
@@ -56,8 +76,8 @@ private val RhyviaTypography =
             TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
             ),
         titleMedium =
             TextStyle(
@@ -75,7 +95,7 @@ private val RhyviaTypography =
             ),
         labelMedium =
             TextStyle(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,

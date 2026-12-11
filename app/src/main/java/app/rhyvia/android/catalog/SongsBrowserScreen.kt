@@ -3,6 +3,7 @@ package app.rhyvia.android.catalog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,13 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -41,6 +42,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,13 +50,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.rhyvia.android.core.designsystem.components.ArcadeBanner
+import app.rhyvia.android.core.designsystem.components.ArcadeScene
 import app.rhyvia.android.core.designsystem.components.DifficultyBadge
+import app.rhyvia.android.core.designsystem.components.DiscoveryMenu
+import app.rhyvia.android.core.designsystem.components.DiscoverySearch
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.CanonicalGamesCatalog
@@ -174,6 +182,7 @@ private fun CompactSongsLayout(
 ) {
     val selected = state.selectedSong
     if (selected != null) {
+        BackHandler(onBack = callbacks.onClearSelectedSong)
         SongDetailPane(
             song = selected,
             showBackButton = true,
@@ -206,23 +215,30 @@ private fun SongsListPane(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.padding(vertical = 12.dp),
     ) {
-        SongsHeaderRow(
-            onBrowseGames = callbacks.onBrowseGames,
-            onOpenFilters = onOpenFilters,
-        )
-        SongsSearchRow(
-            draftSearch = draftSearch,
-            onDraftChange = { draftSearch = it },
+        SongsHeaderRow(state.songQuery.sort, callbacks.onSortSelect, onOpenFilters)
+        DiscoverySearch(
+            value = draftSearch,
+            prompt = "Songs, artists or genres",
+            onChange = { draftSearch = it },
             onSubmit = { callbacks.onQueryTextChange(draftSearch) },
             onClear = {
                 draftSearch = ""
                 callbacks.onQueryTextChange("")
             },
         )
-        SongsSortRow(
-            activeSort = state.songQuery.sort,
-            onSortSelect = callbacks.onSortSelect,
-        )
+        if (state.songQuery.gameSlug == null && !compactHeight()) {
+            ArcadeBanner(
+                scene = ArcadeScene.SONGS,
+                title = "Browse Games",
+                detail = "Chart types and difficulty levels",
+                onClick = callbacks.onBrowseGames,
+            )
+        } else {
+            TextButton(onClick = callbacks.onBrowseGames) {
+                Icon(Icons.Outlined.SportsEsports, contentDescription = null)
+                Text("Browse Games", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
         ActiveFilterSummaryRow(query = state.songQuery, onClear = callbacks.onClearFilters)
         SongsStateListBody(
             songsState = state.songsState,
@@ -233,94 +249,36 @@ private fun SongsListPane(
 }
 
 @Composable
+private fun compactHeight(): Boolean =
+    LocalConfiguration.current.screenHeightDp < 620 || LocalDensity.current.fontScale > 1.5f
+
+@Composable
 private fun SongsHeaderRow(
-    onBrowseGames: () -> Unit,
+    activeSort: SongSortOption,
+    onSelectSort: (SongSortOption) -> Unit,
     onOpenFilters: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = "Songs",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.weight(1f),
+        Text("Songs", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+        DiscoveryMenu(
+            title = "Sort songs",
+            options = SongSortOption.entries,
+            selected = activeSort,
+            label = { it.displayLabel },
+            onSelect = onSelectSort,
+            modifier = Modifier.widthIn(max = 156.dp),
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            OutlinedButton(onClick = onBrowseGames) {
-                Icon(imageVector = Icons.Outlined.SportsEsports, contentDescription = null)
-                Text(text = "Browse Games", modifier = Modifier.padding(start = 6.dp))
-            }
-            IconButton(
-                onClick = onOpenFilters,
-                modifier = Modifier.semantics { contentDescription = "Open song filters" },
-            ) {
-                Icon(imageVector = Icons.Outlined.Tune, contentDescription = null)
-            }
+        IconButton(onClick = onOpenFilters) {
+            Icon(Icons.Outlined.Tune, contentDescription = "Open song filters")
         }
     }
 }
 
 @Composable
-private fun SongsSearchRow(
-    draftSearch: String,
-    onDraftChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onClear: () -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        OutlinedTextField(
-            value = draftSearch,
-            onValueChange = onDraftChange,
-            singleLine = true,
-            label = { Text("Search songs, artists, or genres") },
-            leadingIcon = { Icon(imageVector = Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-                if (draftSearch.isNotEmpty()) {
-                    IconButton(
-                        onClick = onClear,
-                        modifier = Modifier.semantics { contentDescription = "Clear song search" },
-                    ) {
-                        Icon(imageVector = Icons.Outlined.Clear, contentDescription = null)
-                    }
-                }
-            },
-            modifier = Modifier.weight(1f),
-        )
-        Button(onClick = onSubmit) {
-            Text("Search")
-        }
-    }
-}
-
-@Composable
-private fun SongsSortRow(
-    activeSort: SongSortOption,
-    onSortSelect: (SongSortOption) -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-    ) {
-        for (sortOption in SongSortOption.entries) {
-            FilterChip(
-                selected = activeSort == sortOption,
-                onClick = { onSortSelect(sortOption) },
-                label = { Text(sortOption.displayLabel) },
-            )
-        }
-    }
-}
-
-@Composable
+private fun SongsStateListBody@Composable
 private fun SongsStateListBody(
     songsState: SongsLoadState,
     callbacks: SongsBrowserCallbacks,
@@ -335,17 +293,18 @@ private fun SongsStateListBody(
                 CircularProgressIndicator()
             }
         is SongsLoadState.Error ->
-            CatalogErrorState(message = songsState.error.message, onRetry = callbacks.onRetry)
+            CatalogErrorState(message = songsState.error.message, onRetry = callbacks.onRetry, modifier = modifier)
         is SongsLoadState.Empty ->
             CatalogEmptyState(
-                title = "No songs found",
+                title = if (songsState.hasActiveFilters) "No matching songs" else "No songs yet",
                 detail =
                     if (songsState.hasActiveFilters) {
                         "Try clearing or broadening your search filters."
                     } else {
-                        "No songs are currently available in this catalog."
+                        "The catalog is empty. Browse Games to explore chart types and level scales."
                     },
-                actionLabel = if (songsState.hasActiveFilters) "Clear filters" else "Retry",
+                actionLabel = if (songsState.hasActiveFilters) "Clear filters" else "Refresh",
+                modifier = modifier,
                 onAction = if (songsState.hasActiveFilters) callbacks.onClearFilters else callbacks.onRetry,
             )
         is SongsLoadState.Content ->
@@ -403,7 +362,7 @@ private fun ActiveFilterSummaryRow(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     ) {
         for (label in activeLabels) {
-            StatusPill(label = label, tone = StatusTone.HEALTHY)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         OutlinedButton(onClick = onClear) {
             Text("Reset")

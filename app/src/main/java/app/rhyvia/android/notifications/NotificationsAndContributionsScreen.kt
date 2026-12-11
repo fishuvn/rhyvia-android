@@ -2,6 +2,7 @@ package app.rhyvia.android.notifications
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rhyvia.android.contributions.VenueContributionsUiState
 import app.rhyvia.android.core.auth.AuthCallbackOutcome
+import app.rhyvia.android.core.designsystem.components.ArcadeBanner
+import app.rhyvia.android.core.designsystem.components.ArcadeScene
 import app.rhyvia.android.core.designsystem.components.StatusPill
 import app.rhyvia.android.core.designsystem.components.StatusTone
 import app.rhyvia.android.core.model.DeepLinkValidator
@@ -152,6 +154,8 @@ fun ProfileNotificationsAndContributionsScreen(
         }
     }
 
+    BackHandler(enabled = activeSection != null) { activeSection = null }
+
     val openSection: (ProfileHubTab) -> Unit = { selected ->
         activeSection = selected
         if (selected == ProfileHubTab.CONTRIBUTIONS) callbacks.onRefreshContributions()
@@ -234,7 +238,7 @@ private fun GuestProfileLanding(
     ) {
         Text(
             text = "Profile",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         AuthCallbackOutcomeBanner(
@@ -242,6 +246,11 @@ private fun GuestProfileLanding(
             onDismiss = callbacks.onDismissAuthCallbackOutcome,
         )
         AccountActionStatusBanner(state.profile.accountActionState)
+        ArcadeBanner(
+            scene = ArcadeScene.PROFILE,
+            title = "RHYVIA",
+            detail = "Your player profile",
+        )
         GuestSignInCard(
             isAuthConfigured = state.isAuthConfigured,
             isExchanging = state.authCallbackOutcome is AuthCallbackOutcome.Exchanging,
@@ -271,8 +280,8 @@ private fun SignedInProfileHub(
             ?: profile?.username?.takeIf { it.isNotBlank() }
             ?: "Profile & Account"
     val accountSubtitle =
-        profile?.let { "@${it.username} · Edit profile, avatar, and session" }
-            ?: "Edit profile, avatar, sign out, or delete account"
+        profile?.let { "@${it.username} · Manage account" }
+            ?: "Edit profile and manage account"
     val unread = state.notifications.unreadCount
 
     Column(
@@ -281,7 +290,7 @@ private fun SignedInProfileHub(
     ) {
         Text(
             text = "Profile",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         AuthCallbackOutcomeBanner(
@@ -291,10 +300,10 @@ private fun SignedInProfileHub(
         state.moderation.accountSafety.restrictionBanner?.let { banner ->
             StatusPill(label = banner, tone = StatusTone.CRITICAL)
         }
-        ProfileHubNavigationRow(
-            icon = Icons.Outlined.Person,
+        ArcadeBanner(
+            scene = ArcadeScene.PROFILE,
             title = accountTitle,
-            subtitle = accountSubtitle,
+            detail = accountSubtitle,
             onClick = { onOpenSection(ProfileHubTab.ACCOUNT) },
         )
         ProfileHubNavigationRow(
