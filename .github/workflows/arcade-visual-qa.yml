@@ -95,6 +95,7 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell cmd uimode night yes
+          sleep 12
           adb install app/build/outputs/apk/staging/debug/app-staging-debug.apk
           adb shell am start -W -n app.rhyvia.android.staging/app.rhyvia.android.MainActivity
           cd "$RUNNER_TEMP"
@@ -112,7 +113,7 @@ jobs:
               assert img.startswith(b'\x89PNG')
               Path("shots/"+name+".png").write_bytes(img)
           time.sleep(42)
-          save("Android-map")
+
           def locate(label):
               return [n for n in view().iter("node") if n.get("package") == "app.rhyvia.android.staging" and label in (n.get("content-desc"),n.get("text"))]
           def tap(label):
@@ -124,6 +125,12 @@ jobs:
               cmd(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)])
               time.sleep(2)
               return True
+          warned = bool(locate("Version check unavailable"))
+          print("Version check warning at launch:",warned)
+          if warned and tap("Retry"):
+              time.sleep(14)
+          print("Version check warning before filter test:", bool(locate("Version check unavailable")))
+          save("Android-map")
           if tap("Filter arcades"):
               if tap("maimai DX"):
                   print("Tapped game in filter sheet")
