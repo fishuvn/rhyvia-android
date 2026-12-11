@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 fun Modifier.arcadeBackdrop(scene: ArcadeScene): Modifier =
     background(
@@ -52,12 +53,24 @@ fun Modifier.arcadeBackdrop(scene: ArcadeScene): Modifier =
         }
     }
 
+private val catalogHighlights =
+    listOf(
+        Color(0xFFA6FF69),
+        ArcadeScene.SONGS.highlight,
+        ArcadeScene.MAP.highlight,
+        Color(0xFFFF8FD6),
+        Color(0xFF85CFFF),
+        Color(0xFFFFA866),
+    )
+
 @Composable
 fun ArcadeRecord(
     scene: ArcadeScene,
     diameter: Dp,
     modifier: Modifier = Modifier,
+    catalogIndex: Int? = null,
 ) {
+    val highlight = catalogIndex?.let { catalogHighlights[abs(it % catalogHighlights.size)] } ?: scene.highlight
     Box(modifier = modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val unit = size.minDimension / 100f
@@ -68,7 +81,7 @@ fun ArcadeRecord(
             }
             for (angle in listOf(120f, 300f)) {
                 drawArc(
-                    color = scene.highlight,
+                    color = highlight,
                     startAngle = angle,
                     sweepAngle = 36f,
                     useCenter = false,
@@ -77,7 +90,7 @@ fun ArcadeRecord(
                     style = Stroke(5 * unit),
                 )
             }
-            drawCircle(scene.highlight, 25 * unit)
+            drawCircle(highlight, 25 * unit)
             drawStar(15 * unit, 22 * unit, 11 * unit)
             drawStar(85 * unit, 78 * unit, 8 * unit)
             drawStar(88 * unit, 16 * unit, 5 * unit)

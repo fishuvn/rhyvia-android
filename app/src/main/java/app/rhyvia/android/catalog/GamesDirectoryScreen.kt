@@ -211,7 +211,7 @@ private fun GameDirectoryCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         ) {
-            ArcadeRecord(ArcadeScene.SONGS, diameter = 52.dp)
+            ArcadeRecord(ArcadeScene.SONGS, diameter = 52.dp, catalogIndex = game.sortOrder)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                 Text(game.name, style = MaterialTheme.typography.titleMedium)
                 Text(

@@ -50,8 +50,10 @@ private const val SOURCE_USER_LOC = "rhyvia-user-location"
 private const val LAYER_USER_LOC_RING = "rhyvia-user-location-ring"
 private const val LAYER_USER_LOC_DOT = "rhyvia-user-location-dot"
 
-private const val DEFAULT_LAT = 21.0285
-private const val DEFAULT_LNG = 105.8542
+// Browsing starts in Hanoi. Only Locate Me requests the device position.
+internal const val INITIAL_MAP_LAT = 21.0285
+internal const val INITIAL_MAP_LNG = 105.8542
+internal const val INITIAL_MAP_ZOOM = 11.0
 private const val CAMERA_BOUNDS_PADDING_PX = 96
 private val MARKER_TEXT_FONTS = arrayOf("Noto Sans Regular")
 
@@ -228,8 +230,8 @@ private fun configureMapInstance(
     map.uiSettings.isCompassEnabled = true
     map.moveCamera(
         CameraUpdateFactory.newLatLngZoom(
-            LatLng(DEFAULT_LAT, DEFAULT_LNG),
-            VenueDiscoveryUiState.DEFAULT_ZOOM,
+            LatLng(INITIAL_MAP_LAT, INITIAL_MAP_LNG),
+            INITIAL_MAP_ZOOM,
         ),
     )
 

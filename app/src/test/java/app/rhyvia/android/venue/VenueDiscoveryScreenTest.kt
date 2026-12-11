@@ -34,6 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
+import kotlin.math.pow
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h915dp")
@@ -282,6 +284,16 @@ class VenueDiscoveryScreenTest {
                 games = listOf(VenueGameAggregate("maimai-dx", "maimai DX", "maimai", "#0EA5E9", 1, 1)),
             ),
         )
+
+    @Test
+    fun `initial map covers both Long Bien venues at compact width without a location fix`() {
+        val halfWidth = 160.0 * 360 / (512.0 * 2.0.pow(INITIAL_MAP_ZOOM))
+        assertThat(INITIAL_MAP_ZOOM).isAtLeast(10.0)
+        hanoiStagingVenues().forEach { venue ->
+            assertThat(abs(venue.lng - INITIAL_MAP_LNG)).isLessThan(halfWidth)
+            assertThat(abs(venue.lat - INITIAL_MAP_LAT)).isLessThan(0.01)
+        }
+    }
 
     @Test
     fun `renders Hanoi staging viewport totals of 2 venues and 4 cabinets`() {
