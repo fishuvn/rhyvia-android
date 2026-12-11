@@ -1,0 +1,160 @@
+name: Inspect staging layouts
+on:
+  push:
+    branches:
+      - 'ci/staging-package-6206c93-8a8f91'
+    paths:
+      - '.github/workflows/arcade-visual-qa.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RHYVIA_SOURCE_COMMIT: 'd551077a92f9d3c4db819b657bdd5f167727cb73'
+      RHYVIA_ARTIFACT_FILE: 'layout-android-d551077.zip'
+    steps:
+      - name: Check out the verified app commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RHYVIA_SOURCE_COMMIT }}
+          persist-credentials: false
+      - name: Verify source revision
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$RHYVIA_SOURCE_COMMIT"
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          export ANDROID_HOME="$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build staging UI for simulator inspection
+        shell: bash
+        env:
+          RHYVIA_BUILD_SUPABASE_URL: 'https://dfngybicrsbgbdwcefin.supabase.co'
+          # The anon key is the public client identifier that is embedded in the app.
+          RHYVIA_BUILD_PUBLIC_ANON: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmbmd5YmljcnNiZ2Jkd2NlZmluIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTEwNjAsImV4cCI6MjExMTU4NzA2MH0.8ZUE9lmPw13eoT0QWm83FxZ505l3L7KwBFq9hsjQc3Q'
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$RHYVIA_BUILD_PUBLIC_ANON"
+          test -n "$RHYVIA_BUILD_PUBLIC_ANON"
+          export ORG_GRADLE_PROJECT_STAGING_SUPABASE_URL="$RHYVIA_BUILD_SUPABASE_URL"
+          export ORG_GRADLE_PROJECT_STAGING_SUPABASE_ANON_KEY="$RHYVIA_BUILD_PUBLIC_ANON"
+          gradle --no-daemon :app:assembleStagingDebug
+          APK="app/build/outputs/apk/staging/debug/app-staging-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          PACKAGE="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump packagename "$APK")"
+          test "$PACKAGE" = "app.rhyvia.android.staging"
+      - name: View signed-out tabs on an Android emulator
+        shell: bash
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          MANAGER="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$MANAGER/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | "$MANAGER/avdmanager" create avd -n arcadeQA -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+          if [ ! -w /dev/kvm ] && [ -c /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -avd arcadeQA -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 160 adb wait-for-device || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for attempt in {1..80}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell cmd uimode night yes
+          adb install app/build/outputs/apk/staging/debug/app-staging-debug.apk
+          adb shell am start -W -n app.rhyvia.android.staging/app.rhyvia.android.MainActivity
+          cd "$RUNNER_TEMP"
+          mkdir shots
+          sleep 10
+          python3 - <<'PY'
+          from pathlib import Path
+          from subprocess import check_output as cmd
+          import time, re, xml.etree.ElementTree as ET
+          def view():
+              cmd(["adb","shell","uiautomator","dump","/sdcard/qa.xml"])
+              return ET.fromstring(cmd(["adb","exec-out","cat","/sdcard/qa.xml"]))
+          def save(name):
+              img=cmd(["adb","exec-out","screencap","-p"])
+              assert img.startswith(b'\x89PNG')
+              Path("shots/"+name+".png").write_bytes(img)
+          save("Android-map")
+          for tab in ["Songs","Community","Profile"]:
+              matches=[n for n in view().iter("node") if n.get("package") == "app.rhyvia.android.staging" and tab in (n.get("content-desc"),n.get("text"))]
+              if not matches:
+                  print("Missing tab",tab)
+                  break
+              x,y,r,b=map(int,re.findall(r"\d+",matches[-1].get("bounds")))
+              cmd(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)])
+              time.sleep(5)
+              save("Android-"+tab)
+          PY
+          zip -j "$RHYVIA_ARTIFACT_FILE" shots/*.png
+      - name: Encrypt QA screenshots for inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p rhyvia-encrypted
+          cat > rhinvia-recipient.pem <<'RHYVIA_RECIPIENT_CERTIFICATE'
+          -----BEGIN CERTIFICATE-----
+          MIIDxjCCAi6gAwIBAgIIWojUQ3taA4YwDQYJKoZIhvcNAQELBQAwIzEhMB8GA1UE
+          AxMYUkhZVklBIHN0YWdpbmcgdHJhbnNwb3J0MB4XDTI2MTIxMTA3NTM1NVoXDTI2
+          MTIxNDA4MDM1NVowIzEhMB8GA1UEAxMYUkhZVklBIHN0YWdpbmcgdHJhbnNwb3J0
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA0YzOfZXOmuamkl7xV3F+
+          iByoaDknZmScnnCwkESI9TtGeeE/A5VAPwnOhJp0LLYAHnBvWStEFqZRy27fSARs
+          3XbsNYQJ77KvT/U6jp5IrsHCnHNl+H9u70VDl86QlKIb9fQlltZ2YckYLV2gDJ0I
+          F0lCuZYI5cViuoFbZpl0rHRbEuZ3Zc9GKnV8rcJGHGG0nyankHfws+/52n/G/P8h
+          4RbtOHYypa7wMwfelihuqQRc3jvQRsMUGKMozIUO8rt+15A7k9YY+H1YpKGHpXXO
+          q/Dufjn+1m40ZwVf2WH7IjmmQkX9Qb1AAnPgXAmH2H2e+SU1AuiIt3Tf1ssT7dz8
+          5brVEzB1yVG3nWY+tP70LonTFcr/jXEm+5yNglmVfIJSgjoFWkTzXU+8svPFalu9
+          kT0NJGmjWVn4ZsdGRzXZ9cfhBNIBKmkqLVhuztVB7Z1dPNf6KWcADjSid3290rv2
+          hm3oVrDCmCP4VRwn0/5QZgVSQLlyZ14w3j5PLB5f2NP1AgMBAAEwDQYJKoZIhvcN
+          AQELBQADggGBAEoX2jbNqwobj51q7Zq1f+f9WEgt6YjAKuR8MabwugJHMS5Hi+hB
+          GAroH+I0Y6SZlPBeiioAVg1H9T/EvQdMgg1nqdFIYPlBONhzxoYaU6a2SCviuNlO
+          QbV4AOdERZCdTvJJBuumepmCuXDvUpbNy1D4mRQaeBDOwps57mEHHSAE+eFD6pFK
+          9XJ6a08avmzWyCdV8fBG2lc/OiXgczlY7zMbIZ0W4OMzZLFnEXunadP88spHJd1i
+          noyLQFhwBH7JsANCSns4juj2yLNSh5O2AoPcMyOBMT8QXajdHeTwRnLDU5wXB7kd
+          GpLKs4iQPyXby6pFo4GmnOHnoX2v1LdsiZ0gCBXVac65ofCFc4Lcr3cDSHSYERCZ
+          //aB/j1YiSkGF56bLWlqwxXiOfPWxFMO9UQgv+q1jF+mltZ1knGu9Mw6MUcPR4UK
+          wcdCF+Q6h4rD1ZhBZVxus6zocB8dEUD/tYApexx/HgGdwwlSeCCbiC6a2sXcXdGc
+          mvl2WU/lhNPyVA==
+          -----END CERTIFICATE-----
+          RHYVIA_RECIPIENT_CERTIFICATE
+          openssl smime -encrypt -binary -aes256 -outform DER \
+            -in "$RHYVIA_ARTIFACT_FILE" -out "rhyvia-encrypted/$RHYVIA_ARTIFACT_FILE.cms" rhinvia-recipient.pem
+          test -s "rhyvia-encrypted/$RHYVIA_ARTIFACT_FILE.cms"
+          sha256sum "$RHYVIA_ARTIFACT_FILE" | tee rhyvia-encrypted/SHA256SUMS
+          printf '%s\n' "$RHYVIA_SOURCE_COMMIT" > rhyvia-encrypted/SOURCE_COMMIT
+      - name: Upload the encrypted package
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'render-android-d551077'
+          path: ${{ runner.temp }}/rhyvia-encrypted/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
