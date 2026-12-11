@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RHYVIA_SOURCE_COMMIT: 'd551077a92f9d3c4db819b657bdd5f167727cb73'
-      RHYVIA_ARTIFACT_FILE: 'layout-android-d551077.zip'
+      RHYVIA_SOURCE_COMMIT: '0008ee4e43de14c28023e87292faa0188afe9a80'
+      RHYVIA_ARTIFACT_FILE: 'layout-android-0008ee4.zip'
     steps:
       - name: Check out the verified app commit
         uses: actions/checkout@v4
@@ -111,7 +111,32 @@ jobs:
               img=cmd(["adb","exec-out","screencap","-p"])
               assert img.startswith(b'\x89PNG')
               Path("shots/"+name+".png").write_bytes(img)
+          time.sleep(18)
           save("Android-map")
+          def locate(label):
+              return [n for n in view().iter("node") if n.get("package") == "app.rhyvia.android.staging" and label in (n.get("content-desc"),n.get("text"))]
+          def tap(label):
+              matches=locate(label)
+              if not matches:
+                  print("Missing",label)
+                  return False
+              x,y,r,b=map(int,re.findall(r"\d+",matches[-1].get("bounds")))
+              cmd(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)])
+              time.sleep(2)
+              return True
+          if tap("Filter arcades"):
+              if tap("maimai DX"):
+                  print("Tapped game in filter sheet")
+              else:
+                  print("Visible game count:",len([x for x in view().iter("node") if x.get("checkable")=="true"]))
+              save("Android-filters")
+              if tap("Done"):
+                  print("Filter indicator active:",bool(locate("Edit active filters")))
+              else:
+                  cmd(["adb","shell","input","keyevent","KEYCODE_BACK"])
+          if tap("Show venue list"):
+              time.sleep(2)
+              save("Android-venues")
           for tab in ["Songs","Community","Profile"]:
               matches=[n for n in view().iter("node") if n.get("package") == "app.rhyvia.android.staging" and tab in (n.get("content-desc"),n.get("text"))]
               if not matches:
@@ -121,6 +146,10 @@ jobs:
               cmd(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)])
               time.sleep(5)
               save("Android-"+tab)
+              if tab=="Songs" and tap("Browse Games"):
+                  save("Android-games")
+                  cmd(["adb","shell","input","keyevent","KEYCODE_BACK"])
+                  time.sleep(2)
           PY
           zip -j "$RHYVIA_ARTIFACT_FILE" shots/*.png
       - name: Encrypt QA screenshots for inspection
@@ -162,7 +191,7 @@ jobs:
       - name: Upload the encrypted package
         uses: actions/upload-artifact@v4
         with:
-          name: 'render-android-d551077'
+          name: 'render-android-0008ee4'
           path: ${{ runner.temp }}/rhyvia-encrypted/
           if-no-files-found: error
           retention-days: 1
