@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RHYVIA_SOURCE_COMMIT: '7c8ad249010a50297fddc939491fa57990e24110'
-      RHYVIA_ARTIFACT_FILE: 'layout-android-7c8ad24.zip'
+      RHYVIA_SOURCE_COMMIT: '6cc151e7ba32413dc11dfdee326bfb8309f89d5b'
+      RHYVIA_ARTIFACT_FILE: 'layout-android-6cc151e.zip'
     steps:
       - name: Check out the verified app commit
         uses: actions/checkout@v4
@@ -111,7 +111,7 @@ jobs:
               img=cmd(["adb","exec-out","screencap","-p"])
               assert img.startswith(b'\x89PNG')
               Path("shots/"+name+".png").write_bytes(img)
-          time.sleep(32)
+          time.sleep(42)
           save("Android-map")
           def locate(label):
               return [n for n in view().iter("node") if n.get("package") == "app.rhyvia.android.staging" and label in (n.get("content-desc"),n.get("text"))]
@@ -192,7 +192,7 @@ jobs:
       - name: Upload the encrypted package
         uses: actions/upload-artifact@v4
         with:
-          name: 'render-android-7c8ad24'
+          name: 'render-android-6cc151e'
           path: ${{ runner.temp }}/rhyvia-encrypted/
           if-no-files-found: error
           retention-days: 1
