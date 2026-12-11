@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RHYVIA_SOURCE_COMMIT: '0008ee4e43de14c28023e87292faa0188afe9a80'
-      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-0008ee4.apk'
+      RHYVIA_SOURCE_COMMIT: '7c8ad249010a50297fddc939491fa57990e24110'
+      RHYVIA_ARTIFACT_FILE: 'RHYVIA-Android-Staging-7c8ad24.apk'
     steps:
       - name: Check out the verified app commit
         uses: actions/checkout@v4
@@ -104,7 +104,7 @@ jobs:
       - name: Upload the encrypted package
         uses: actions/upload-artifact@v4
         with:
-          name: 'rhyvia-android-staging-0008ee4-encrypted'
+          name: 'rhyvia-android-staging-7c8ad24-encrypted'
           path: ${{ runner.temp }}/rhyvia-encrypted/
           if-no-files-found: error
           retention-days: 1
@@ -117,10 +117,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: '0008ee4e43de14c28023e87292faa0188afe9a80'
+          ref: '7c8ad249010a50297fddc939491fa57990e24110'
           persist-credentials: false
       - name: Confirm design revision
-        run: test "$(git rev-parse HEAD)" = '0008ee4e43de14c28023e87292faa0188afe9a80'
+        run: test "$(git rev-parse HEAD)" = '7c8ad249010a50297fddc939491fa57990e24110'
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
