@@ -290,6 +290,17 @@ object VenueMarkersGeoJsonBuilder {
         val haloColor: String = fillColor,
     )
 
+    /** The native label overlay uses the same selection and contrast rules as the GeoJSON. */
+    fun badgeTextColor(
+        marker: ClusterMarker,
+        selected: Boolean,
+        isDarkTheme: Boolean,
+    ): String =
+        when (marker) {
+            is GroupClusterMarker -> resolveClusterPalette(marker, selected, isDarkTheme)
+            is VenueClusterMarker -> resolveVenuePalette(marker.inventoryStatus, selected, isDarkTheme)
+        }.textColor
+
     private fun resolveClusterPalette(
         cluster: GroupClusterMarker,
         selected: Boolean,

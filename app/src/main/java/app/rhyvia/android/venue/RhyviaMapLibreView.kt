@@ -2,6 +2,7 @@ package app.rhyvia.android.venue
 
 import android.graphics.Color
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,17 +35,14 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 
 private const val SOURCE_MARKERS = "rhyvia-cabinet-markers"
 private const val LAYER_CLUSTER_HALO = "rhyvia-cluster-halo"
 private const val LAYER_CLUSTER_CIRCLE = "rhyvia-cluster-circle"
-private const val LAYER_CLUSTER_LABEL = "rhyvia-cluster-label"
 private const val LAYER_VENUE_WARNING = "rhyvia-venue-warning"
 private const val LAYER_VENUE_CIRCLE = "rhyvia-venue-circle"
-private const val LAYER_VENUE_LABEL = "rhyvia-venue-label"
 
 private const val SOURCE_USER_LOC = "rhyvia-user-location"
 private const val LAYER_USER_LOC_RING = "rhyvia-user-location-ring"
@@ -110,32 +108,38 @@ fun RhyviaMapLibreView(
         isDark = isDark,
     )
 
-    AndroidView(
-        factory = {
-            mapView.getMapAsync { map ->
-                configureMapInstance(
-                    mapView = mapView,
-                    map = map,
-                    styleUrl = styleUrl,
-                    isDark = isDark,
-                    userGestureFlag = userGestureFlag,
-                    markersProvider = { currentMarkers },
-                    selectedIdProvider = { currentSelectedId },
-                    userLocProvider = { currentUserLoc },
-                    onStyleReady = { styleReadyVersion += 1 },
-                    onSelect = { currentOnSelect(it) },
-                    onViewport = { currentOnViewport(it) },
-                )
-                loadedStyleUrl = styleUrl
-                mapRef = map
-            }
-            mapView
-        },
-        modifier =
-            modifier.semantics {
-                contentDescription = "Interactive cabinet-aware rhythm game venue map"
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = {
+                mapView.getMapAsync { map ->
+                    configureMapInstance(
+                        mapView = mapView,
+                        map = map,
+                        styleUrl = styleUrl,
+                        isDark = isDark,
+                        userGestureFlag = userGestureFlag,
+                        markersProvider = { currentMarkers },
+                        selectedIdProvider = { currentSelectedId },
+                        userLocProvider = { currentUserLoc },
+                        onStyleReady = { styleReadyVersion += 1 },
+                        onSelect = { currentOnSelect(it) },
+                        onViewport = { currentOnViewport(it) },
+                    )
+                    loadedStyleUrl = styleUrl
+                    mapRef = map
+                }
+                mapView
             },
-    )
+            modifier =
+                Modifier.matchParentSize().semantics {
+                    contentDescription = "Interactive cabinet-aware rhythm game venue map"
+                },
+        )
+        val map = mapRef
+        if (map != null && styleReadyVersion > 0) {
+            CabinetLabels(map, markers, selectedMarkerId, isDark, Modifier.matchParentSize())
+        }
+    }
 }
 
 @Composable
@@ -224,9 +228,6 @@ private fun configureMapInstance(
     onSelect: (ClusterMarker?) -> Unit,
     onViewport: (MapViewportSnapshot) -> Unit,
 ) {
-    mapView.addOnStyleImageMissingListener { id ->
-        CabinetBadgeImage.draw(id)?.let { image -> map.style?.addImage(id, image) }
-    }
     map.uiSettings.isAttributionEnabled = true
     map.uiSettings.isLogoEnabled = true
     map.uiSettings.isCompassEnabled = true
@@ -258,9 +259,7 @@ private fun configureMapInstance(
         val features =
             map.queryRenderedFeatures(
                 screenPoint,
-                LAYER_VENUE_LABEL,
                 LAYER_VENUE_CIRCLE,
-                LAYER_CLUSTER_LABEL,
                 LAYER_CLUSTER_CIRCLE,
             )
         val clickedId =
@@ -340,15 +339,6 @@ private fun addClusterLayers(style: Style) {
                 PropertyFactory.circleStrokeColor(Expression.get("strokeColor")),
             ),
     )
-    style.addLayer(
-        SymbolLayer(LAYER_CLUSTER_LABEL, SOURCE_MARKERS)
-            .withFilter(clusterFilter)
-            .withProperties(
-                PropertyFactory.iconImage(CabinetBadgeImage.imageName()),
-                PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true),
-            ),
-    )
 }
 
 private fun addVenueLayers(
@@ -381,15 +371,6 @@ private fun addVenueLayers(
                 PropertyFactory.circleColor(Expression.get("fillColor")),
                 PropertyFactory.circleStrokeWidth(Expression.get("strokeWidth")),
                 PropertyFactory.circleStrokeColor(Expression.get("strokeColor")),
-            ),
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_VENUE_LABEL, SOURCE_MARKERS)
-            .withFilter(venueFilter)
-            .withProperties(
-                PropertyFactory.iconImage(CabinetBadgeImage.imageName()),
-                PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true),
             ),
     )
 }
